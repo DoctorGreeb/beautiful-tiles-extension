@@ -1761,6 +1761,8 @@
   }
   window.onSpotifyIframeApiReady = function(IFrameAPI) {
     if (!spotifyEmbed) return;
+    // Remove the plain iframe fallback before the API creates its managed player.
+    spotifyEmbed.innerHTML = '';
     IFrameAPI.createController(spotifyEmbed, {
       uri: toSpotifyUri(pendingSpotifyUrl) || 'spotify:playlist:37i9dQZF1DXcBWIGoYBM5M',
       width: '100%', height: '352'
