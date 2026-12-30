@@ -2362,15 +2362,8 @@
   let effectTransitionActive = false;
   let effectTransitionScene = null;
 
-  // Храним параметры предыдущей сцены отдельно: во время перехода она
-  // продолжает отрисовываться на собственном canvas, а не превращается в стоп-кадр.
-  const TRANSITION_STATE_KEYS = [
-    'effectMode', 'fractalMode', 'fractalDimension', 'shapeMode',
-    'fractalFrame', 'fractalZoom', 'fractalZoomDirection', 'fractalPanX',
-    'fractalPanY', 'fractalTargetX', 'fractalTargetY', 'fractalRot',
-    'fractalLastCameraTime', 'tesseractAngle', 'shiftHue'
-  ];
-
+  // Предыдущая сцена продолжает отрисовываться на отдельном canvas,
+  // поэтому во время перехода мы смешиваем два живых потока кадров.
   function captureEffectTransition() {
     const source = document.getElementById('vizBg');
     if (!source) return;
@@ -2378,8 +2371,6 @@
     effectTransitionCanvas.width = source.width;
     effectTransitionCanvas.height = source.height;
 
-    effectTransitionScene = {};
-    TRANSITION_STATE_KEYS.forEach(key => { effectTransitionScene[key] = window[key]; });
     // Переменные сцены объявлены внутри замыкания, поэтому сохраняем их явно.
     effectTransitionScene = {
       effectMode, fractalMode, fractalDimension, shapeMode, fractalFrame,
@@ -2406,9 +2397,6 @@
       tesseractAngle, shiftHue, dimensionCanvas, dimensionCtx,
       fractalOffscreen, fractalOffCtx
     };
-    Object.assign({
-      get effectMode() { return effectMode; }
-    }, {});
     effectMode = effectTransitionScene.effectMode;
     fractalMode = effectTransitionScene.fractalMode;
     fractalDimension = effectTransitionScene.fractalDimension;
@@ -2438,7 +2426,6 @@
       tesseractAngle, shiftHue, dimensionCanvas, dimensionCtx,
       fractalOffscreen, fractalOffCtx
     });
-    Object.assign(liveState, {});
     effectMode = liveState.effectMode;
     fractalMode = liveState.fractalMode;
     fractalDimension = liveState.fractalDimension;
