@@ -114,7 +114,7 @@ function applyTileTexture(model, image) {
         // На кожу натягивается ИМЕННО изображение этой плитки.
         // Убираем металлический/хромовый отклик и vertex tint.
         material.map = tileTexture;
-        material.color.set(0xffffff);
+        material.color.set(0xd9a58f);
         material.vertexColors = false;
         material.metalness = 0;
         material.roughness = 0.88;
