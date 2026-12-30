@@ -1208,6 +1208,19 @@
   // ========== VISUALIZERS ==========
   const canvasL = document.getElementById('vizBg');
   let animId = null;
+  const fogPointer = { x: 0.5, y: 0.82, vx: 0, vy: 0, lastX: 0.5, lastY: 0.82, active: false, lastMove: 0 };
+  window.addEventListener('pointermove', function(event) {
+    const x = event.clientX / Math.max(1, window.innerWidth);
+    const y = event.clientY / Math.max(1, window.innerHeight);
+    const now = performance.now();
+    const dt = Math.max(0.008, Math.min(0.08, (now - (fogPointer.lastMove || now - 16)) / 1000));
+    fogPointer.vx = Math.max(-3, Math.min(3, (x - fogPointer.lastX) / dt));
+    fogPointer.vy = Math.max(-3, Math.min(3, (y - fogPointer.lastY) / dt));
+    fogPointer.x = x; fogPointer.y = y;
+    fogPointer.lastX = x; fogPointer.lastY = y;
+    fogPointer.lastMove = now; fogPointer.active = true;
+  }, { passive: true });
+  window.addEventListener('pointerleave', function() { fogPointer.active = false; }, { passive: true });
   let audioCtx = null, analyser = null, freqData = null, timeData = null, mediaStream = null;
   let bassSmooth = 0, midSmooth = 0, trebleSmooth = 0, beatPulse = 0, bassPrevious = 0;
   let energyPrevious = 0, lastBeatAt = 0, lastAudioFrameAt = 0;
@@ -2378,7 +2391,7 @@
 
   // Отдельный режим процедурных эффектов. Все формы строятся математически
   // каждый кадр, без заранее подготовленных изображений.
-  const ALLOWED_EFFECTS = ['fractals','aurora','orbitals','plasma','attractor','interference','magnetic','mobius','gyroid','knot','voronoi','coral','hyperflower','klein','supernova','turbulence','quantum','harmonics','icefield','schwarz','cellular','menger','quasar','exoplanets','lensing','penrose','topography','pulsar','nebula','wormhole','quasiworld','hyperbolic','substitution','cellularLife','projection5d'];
+  const ALLOWED_EFFECTS = ['fractals','fog','aurora','orbitals','plasma','attractor','interference','magnetic','mobius','gyroid','knot','voronoi','coral','hyperflower','klein','supernova','turbulence','quantum','harmonics','icefield','schwarz','cellular','menger','quasar','exoplanets','lensing','penrose','topography','pulsar','nebula','wormhole','quasiworld','hyperbolic','substitution','cellularLife','projection5d'];
   let effectMode = ALLOWED_EFFECTS.includes(localStorage.getItem('gmt_effect'))
     ? localStorage.getItem('gmt_effect') : 'fractals';
 
@@ -2545,7 +2558,94 @@
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    if (effectMode === 'aurora') {
+    if (effectMode === 'fog') {
+      // Мягкие горизонтальные слои приземного тумана.
+      const pointerX = fogPointer.x * w, pointerY = fogPointer.y * h;
+      const cursorInFog = fogPointer.active && fogPointer.y > 0.48;
+      const influence = cursorInFog
+        ? Math.max(0, 1 - Math.hypot((fogPointer.x - 0.5) * 1.65, (fogPointer.y - 0.84) * 1.8) / 0.92)
+        : 0;
+      const swirl = Math.min(1, Math.hypot(fogPointer.vx, fogPointer.vy) * 0.22) * influence;
+      const driftX = Math.sin(time * 0.19) * w * 0.025;
+      const driftY = Math.sin(time * 0.31) * h * 0.009;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      for (let layer = 0; layer < 5; layer++) {
+        const phase = time * (0.12 + layer * 0.025) + layer * 1.7;
+        const baseY = h * (0.82 + layer * 0.035);
+        const gradient = ctx.createLinearGradient(0, baseY - h * 0.13, 0, h);
+        gradient.addColorStop(0, 'rgba(125,155,205,0)');
+        gradient.addColorStop(0.48, layer % 2 ? 'rgba(145,165,215,0.055)' : 'rgba(170,190,225,0.075)');
+        gradient.addColorStop(1, 'rgba(105,135,190,0.012)');
+        ctx.fillStyle = gradient;
+        ctx.beginPath(); ctx.moveTo(0, h);
+        for (let x = 0; x <= w + 8; x += Math.max(12, w / 70)) {
+          const nx = x / w;
+          let y = baseY + Math.sin(nx * 8 + phase) * h * 0.018 +
+            Math.sin(nx * 17 - phase * 1.4) * h * 0.009 +
+            Math.sin(nx * 3 + phase * 0.55) * h * 0.012;
+          if (influence > 0) {
+            const dx = (x - pointerX) / (w * 0.24);
+            y += Math.exp(-dx * dx * 2.2) * influence * h *
+              (0.035 + swirl * 0.075) * Math.sin(phase * 2 + dx * 5);
+          }
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(w, h); ctx.closePath();
+        ctx.globalAlpha = 0.62 + layer * 0.055 + bass * 0.08;
+        ctx.fill();
+      }
+
+      for (let puff = 0; puff < 11; puff++) {
+        const seed = puff * 2.399;
+        let x = (puff / 10) * w + Math.sin(time * 0.16 + seed) * w * 0.055 + driftX;
+        let y = h * 0.91 - (0.025 + 0.11 * (0.5 + 0.5 * Math.sin(time * 0.23 + seed))) * h + driftY;
+        if (influence > 0) {
+          const dx = x - pointerX, dy = y - pointerY;
+          const reach = Math.exp(-Math.hypot(dx, dy) / (h * 0.24)) * influence;
+          const angle = Math.atan2(dy, dx) + (fogPointer.vx >= 0 ? 1 : -1) * (0.35 + swirl * 1.5);
+          x += Math.cos(angle) * reach * h * (0.10 + swirl * 0.18);
+          y += Math.sin(angle) * reach * h * (0.045 + swirl * 0.09);
+        }
+        const radiusX = w * (0.105 + 0.035 * (0.5 + 0.5 * Math.sin(seed + time * 0.2)));
+        const radiusY = h * (0.075 + 0.035 * (0.5 + 0.5 * Math.cos(seed - time * 0.17)));
+        const grad = ctx.createRadialGradient(x, y, 0, x, y, radiusX);
+        grad.addColorStop(0, puff % 3 === 0 ? 'rgba(190,205,235,0.15)' : 'rgba(145,165,210,0.13)');
+        grad.addColorStop(0.38, 'rgba(125,150,200,0.075)');
+        grad.addColorStop(1, 'rgba(100,125,180,0)');
+        ctx.save(); ctx.translate(x, y); ctx.scale(1, radiusY / Math.max(1, radiusX));
+        ctx.fillStyle = grad; ctx.globalAlpha = 0.9 + bass * 0.12 + kick * 0.08;
+        ctx.beginPath(); ctx.arc(0, 0, radiusX, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      if (swirl > 0.025) {
+        const radius = h * (0.12 + swirl * 0.18);
+        for (let stream = 0; stream < 7; stream++) {
+          const phase = time * 1.3 + stream * Math.PI * 2 / 7;
+          const sign = fogPointer.vx >= 0 ? 1 : -1;
+          ctx.beginPath();
+          for (let step = 0; step <= 28; step++) {
+            const t = step / 28, angle = phase + sign * t * (2.1 + swirl * 2.5);
+            const r = radius * t;
+            const x = pointerX - fogPointer.vx * 12 + Math.cos(angle) * r;
+            const y = Math.max(h * 0.68, pointerY) + Math.sin(angle) * r * 0.42;
+            if (step === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = stream % 2 ? 'rgba(170,195,235,0.12)' : 'rgba(130,165,220,0.10)';
+          ctx.lineWidth = 2 + swirl * 4; ctx.shadowColor = c1;
+          ctx.shadowBlur = 18 + swirl * 22; ctx.globalAlpha = swirl * 0.8;
+          ctx.stroke();
+        }
+      }
+      fogPointer.vx *= 0.955;
+      fogPointer.vy *= 0.955;
+      if (performance.now() - fogPointer.lastMove > 1800) {
+        fogPointer.vx *= 0.94; fogPointer.vy *= 0.94;
+      }
+      ctx.restore();
+    } else if (effectMode === 'aurora') {
       // Слои бегущих синусоидальных лент с нелинейным изгибом.
       for (let layer = 0; layer < 9; layer++) {
         const baseY = h * (0.25 + layer * 0.065);
