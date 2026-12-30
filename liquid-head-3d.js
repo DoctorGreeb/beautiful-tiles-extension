@@ -128,7 +128,7 @@ function applyTileTexture(model, image) {
         material.onBeforeCompile = shader => {
           shader.vertexShader = shader.vertexShader.replace(
             '#include <common>',
-            '#include <common>\\nvarying vec2 vTileProjectionUv;\\nvarying float vTileFrontMask;'
+            '#include <common>\nvarying vec2 vTileProjectionUv;\nvarying float vTileFrontMask;'
           );
           shader.vertexShader = shader.vertexShader.replace(
             '#include <project_vertex>',
@@ -142,7 +142,7 @@ function applyTileTexture(model, image) {
           );
           shader.fragmentShader = shader.fragmentShader.replace(
             '#include <common>',
-            '#include <common>\\nvarying vec2 vTileProjectionUv;\\nvarying float vTileFrontMask;'
+            '#include <common>\nvarying vec2 vTileProjectionUv;\nvarying float vTileFrontMask;'
           );
           shader.fragmentShader = shader.fragmentShader.replace(
             '#include <map_fragment>',
