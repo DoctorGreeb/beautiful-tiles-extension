@@ -1781,7 +1781,7 @@
 
   // Отдельный режим процедурных эффектов. Все формы строятся математически
   // каждый кадр, без заранее подготовленных изображений.
-  const ALLOWED_EFFECTS = ['fractals','aurora','orbitals','plasma','attractor','interference','magnetic','mobius','gyroid','knot','voronoi','coral','hyperflower','klein','supernova','turbulence','quantum','harmonics','icefield','schwarz','cellular','menger','quasar','exoplanets','lensing'];
+  const ALLOWED_EFFECTS = ['fractals','aurora','orbitals','plasma','attractor','interference','magnetic','mobius','gyroid','knot','voronoi','coral','hyperflower','klein','supernova','turbulence','quantum','harmonics','icefield','schwarz','cellular','menger','quasar','exoplanets','lensing','penrose','topography','superformula','pulsar','nebula','wormhole'];
   let effectMode = ALLOWED_EFFECTS.includes(localStorage.getItem('gmt_effect'))
     ? localStorage.getItem('gmt_effect') : 'fractals';
 
@@ -1790,7 +1790,7 @@
     // Новые шесть режимов получают отдельную усиленную шкалу реакции.
     // readAudio уже учитывает чувствительность микрофона/вкладки в bassSmooth,
     // поэтому здесь усиливаем сигнал без повторного умножения на sens.
-    const strongAudio = ['klein','supernova','turbulence','quantum','harmonics','icefield','schwarz','cellular','menger','quasar','exoplanets','lensing'].includes(effectMode);
+    const strongAudio = ['klein','supernova','turbulence','quantum','harmonics','icefield','schwarz','cellular','menger','quasar','exoplanets','lensing','penrose','topography','superformula','pulsar','nebula','wormhole'].includes(effectMode);
     const bass = Math.min(1, bassSmooth * (strongAudio ? 2.8 : vizParams.sens));
     const mid = Math.min(1, midSmooth * (strongAudio ? 2.6 : vizParams.sens));
     const treble = Math.min(1, trebleSmooth * (strongAudio ? 2.8 : vizParams.sens));
@@ -2348,26 +2348,27 @@
           unit*(.78+layer*.13)*(1+bass*.08+kick*.14),3,layer*1.3);ctx.restore();
       }
     } else if (effectMode === 'quasar') {
-      // Квазар: аккреционный диск, вращающиеся кольца и два релятивистских джета.
-      const spin=time*(.42+bass*.45)+kick*.5, core=Math.min(w,h)*(.035+kick*.018);
+      // Батчинг колец, джетов и частиц уменьшает число canvas draw calls.
+      const spin=time*(.42+bass*.45)+kick*.5,core=Math.min(w,h)*(.035+kick*.018);
       ctx.save();ctx.translate(cx,cy);ctx.rotate(-.18+Math.sin(time*.2)*.08);
-      for(let layer=0;layer<13;layer++){
-        const r=core*(1.8+layer*.48);ctx.beginPath();
-        ctx.ellipse(0,0,r*(2.4+bass*.35),r*(.32+mid*.08),spin*(.12+layer*.006),0,Math.PI*2);
-        ctx.strokeStyle=layer%2?c1:c2;ctx.globalAlpha=.12+layer*.025+kick*.12;
-        ctx.lineWidth=1+treble*1.2+kick*1.5;ctx.shadowColor=layer%2?c1:c2;ctx.shadowBlur=8+bass*22+kick*24;ctx.stroke();
-      }
-      for(const sign of [-1,1]){
-        ctx.beginPath();for(let i=0;i<=120;i++){const t=i/120,spread=core*(.18+t*(.42+kick*.22));
+      const diskA=new Path2D(),diskB=new Path2D();
+      for(let layer=0;layer<12;layer++){const r=core*(1.8+layer*.52),path=layer%2?diskA:diskB;
+        path.ellipse(0,0,r*(2.4+bass*.35),r*(.32+mid*.08),spin*(.12+layer*.006),0,Math.PI*2);}
+      ctx.lineWidth=1.15+treble*.9+kick*1.25;ctx.shadowBlur=10+bass*13+kick*16;
+      ctx.shadowColor=c1;ctx.strokeStyle=c1;ctx.globalAlpha=.31+kick*.1;ctx.stroke(diskA);
+      ctx.shadowColor=c2;ctx.strokeStyle=c2;ctx.globalAlpha=.38+kick*.12;ctx.stroke(diskB);
+      for(const sign of [-1,1]){const jet=new Path2D(),particles=new Path2D();
+        for(let i=0;i<=72;i++){const t=i/72,spread=core*(.18+t*(.42+kick*.22));
           const x=Math.sin(t*18+spin*2)*spread,y=sign*(core*1.3+t*h*(.43+kick*.08));
-          if(!i)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
-        ctx.strokeStyle=sign>0?c1:c2;ctx.globalAlpha=.5+bass*.22;ctx.lineWidth=2+kick*3;ctx.shadowBlur=18+kick*30;ctx.stroke();
-        for(let p=0;p<30;p++){const t=(p/30+time*(.12+bass*.08))%1;
-          ctx.beginPath();ctx.arc(Math.sin(t*18+spin*2)*core*(.18+t*.5),sign*(core*1.3+t*h*.43),1.2+treble*1.8+kick*1.5,0,Math.PI*2);
-          ctx.globalAlpha=.2+(1-t)*.65;ctx.fillStyle=sign>0?c1:c2;ctx.fill();}
-      }
+          if(i===0)jet.moveTo(x,y);else jet.lineTo(x,y);}
+        for(let p=0;p<24;p++){const t=(p/24+time*(.12+bass*.08))%1;
+          const x=Math.sin(t*18+spin*2)*core*(.18+t*.5),y=sign*(core*1.3+t*h*.43);
+          particles.moveTo(x+1.5+treble,y);particles.arc(x,y,1.5+treble*1.2+kick*1.25,0,Math.PI*2);}
+        ctx.strokeStyle=sign>0?c1:c2;ctx.globalAlpha=.56+bass*.18;ctx.lineWidth=2+kick*2.5;
+        ctx.shadowBlur=12+kick*18;ctx.stroke(jet);ctx.fillStyle=sign>0?c1:c2;
+        ctx.globalAlpha=.5+treble*.18+kick*.18;ctx.fill(particles);}
       ctx.restore();ctx.beginPath();ctx.arc(cx,cy,core*(.72+kick*.35),0,Math.PI*2);
-      ctx.fillStyle=c2;ctx.globalAlpha=.9;ctx.shadowColor=c1;ctx.shadowBlur=35+kick*45;ctx.fill();ctx.shadowBlur=0;
+      ctx.fillStyle=c2;ctx.globalAlpha=.96;ctx.shadowColor=c1;ctx.shadowBlur=24+bass*18+kick*28;ctx.fill();ctx.shadowBlur=0;
     } else if (effectMode === 'exoplanets') {
       // Экзопланетная система: резонансные орбиты, газовые гиганты и кольца.
       const base=Math.min(w,h),count=7;ctx.save();ctx.translate(cx,cy);ctx.rotate(time*.035);
@@ -2406,6 +2407,63 @@
         ctx.lineWidth=1.2+ring*.35+kick;ctx.shadowColor=ring%2?c1:c2;ctx.shadowBlur=12+kick*24;ctx.stroke();
       }
       ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.fillStyle='#020208';ctx.globalAlpha=1;ctx.shadowBlur=0;ctx.fill();ctx.restore();
+    }
+
+     else if (effectMode === 'penrose') {
+      const step=Math.max(4,Math.floor(Math.min(w,h)/190)),scale=Math.min(w,h)*(.012+bass*.001),phase=time*.22+kick*.7;
+      for(let y=0;y<h;y+=step)for(let x=0;x<w;x+=step){const X=(x-cx)/scale,Y=(y-cy)/scale;let f=0;
+        for(let k=0;k<5;k++){const a=k*Math.PI/5+phase*.08;f+=Math.cos(X*Math.cos(a)+Y*Math.sin(a)+phase*(k%2?1:-1));}
+        const v=Math.max(0,1-Math.abs(f)/(.22+mid*.18+kick*.3));if(v>.08){ctx.globalAlpha=Math.min(.72,.18+v*.42+treble*.12+kick*.2);
+          ctx.fillStyle=((Math.round(f*3)+Math.floor((x+y)/step))&1)?c1:c2;const size=step*(.55+v*.85);ctx.fillRect(x-size*.5,y-size*.5,size,size);}}
+      ctx.beginPath();for(let k=0;k<5;k++){const a=k*Math.PI/5+time*.035,r=Math.min(w,h)*(.12+.025*Math.sin(time*.7+k+kick));
+        ctx.moveTo(cx-Math.cos(a)*r,cy-Math.sin(a)*r);ctx.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r);}
+      ctx.strokeStyle=c2;ctx.globalAlpha=.5+kick*.25;ctx.lineWidth=1+treble;ctx.stroke();
+    } else if (effectMode === 'topography') {
+      const step=Math.max(5,Math.floor(Math.min(w,h)/155)),spacing=Math.max(7,Math.floor(Math.min(w,h)/38)),phase=time*.32,base=Math.min(w,h);
+      const field=(x,y)=>{const X=(x-cx)/base,Y=(y-cy)/base;return Math.sin(X*18+phase)*Math.cos(Y*15-phase*.7)
+        +.55*Math.sin((X+Y)*27-phase*1.3)+.32*Math.cos(Math.hypot(X*1.2,Y)*34-phase*1.7)+kick*.65*Math.sin(X*9-Y*12+time*2);};
+      for(let y=0;y<h;y+=step){ctx.beginPath();let drawing=false;for(let x=0;x<w;x+=step){const v=field(x,y),ridge=Math.abs(v*spacing-Math.round(v*spacing));
+        if(ridge<.12+treble*.035){if(!drawing){ctx.moveTo(x,y);drawing=true;}else ctx.lineTo(x,y);}else drawing=false;}
+        ctx.strokeStyle=(Math.floor(y/spacing)%2)?c1:c2;ctx.globalAlpha=.25+mid*.18+kick*.22;ctx.lineWidth=.8+treble*.7;ctx.stroke();}
+      ctx.beginPath();for(let ring=0;ring<9;ring++){const r=base*(.06+ring*.055)*(1+bass*.07+kick*.12);ctx.ellipse(cx,cy,r*1.18,r*.72,time*.08+ring*.12,0,Math.PI*2);}
+      ctx.strokeStyle=c2;ctx.globalAlpha=.22+kick*.24;ctx.lineWidth=1+treble*.6;ctx.stroke();
+    } else if (effectMode === 'superformula') {
+      const layers=7,points=420,base=Math.min(w,h);
+      for(let layer=0;layer<layers;layer++){const m=3+layer*1.17+Math.sin(time*.24+layer)*.7,n1=.25+Math.abs(Math.sin(time*.18+layer*.7))*.9;
+        const n2=1.1+Math.abs(Math.cos(time*.21+layer))*.8,n3=1.1+Math.abs(Math.sin(time*.16+layer*1.4))*.8,scale=base*(.12+layer*.035)*(1+bass*.08+kick*.12);
+        ctx.beginPath();for(let i=0;i<=points;i++){const a=i/points*Math.PI*2+time*(layer%2 ? .08 : -.06);
+          const t1=Math.pow(Math.abs(Math.cos(m*a/4)),n2),t2=Math.pow(Math.abs(Math.sin(m*a/4)),n3),r=Math.pow(t1+t2,-1/n1);
+          const x=cx+Math.cos(a)*scale*r*.48,y=cy+Math.sin(a)*scale*r*.48;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
+        ctx.closePath();ctx.strokeStyle=layer%2?c1:c2;ctx.globalAlpha=.2+layer*.045+treble*.08+kick*.1;ctx.lineWidth=1+layer*.22+kick*.45;ctx.stroke();}
+    } else if (effectMode === 'pulsar') {
+      const base=Math.min(w,h),spin=time*(1.4+bass*1.2)+kick*.7;ctx.save();ctx.translate(cx,cy);
+      for(let beam=0;beam<2;beam++){const a=spin+beam*Math.PI,spread=.035+kick*.035+mid*.012,path=new Path2D();
+        path.moveTo(0,0);path.lineTo(Math.cos(a-spread)*base*.72,Math.sin(a-spread)*base*.72);path.lineTo(Math.cos(a+spread)*base*.72,Math.sin(a+spread)*base*.72);path.closePath();
+        ctx.fillStyle=beam?c1:c2;ctx.globalAlpha=.08+kick*.14+bass*.08;ctx.fill(path);
+        ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(a)*base*.72,Math.sin(a)*base*.72);ctx.strokeStyle=beam?c1:c2;
+        ctx.globalAlpha=.5+treble*.2+kick*.25;ctx.lineWidth=2+kick*3;ctx.shadowColor=beam?c1:c2;ctx.shadowBlur=14+kick*24;ctx.stroke();}
+      for(let ring=0;ring<8;ring++){const r=base*(.07+ring*.045);ctx.beginPath();ctx.ellipse(0,0,r,r*.32,spin*.15+ring*.17,0,Math.PI*2);
+        ctx.strokeStyle=ring%2?c1:c2;ctx.globalAlpha=.16+ring*.025+kick*.12;ctx.lineWidth=1+treble*.8;ctx.stroke();}
+      ctx.beginPath();ctx.arc(0,0,base*(.018+kick*.008),0,Math.PI*2);ctx.fillStyle='#fff';ctx.globalAlpha=.96;ctx.shadowBlur=28+kick*42;ctx.fill();ctx.restore();
+    } else if (effectMode === 'nebula') {
+      const base=Math.min(w,h),phase=time*.28+bass*.12;ctx.save();ctx.translate(cx,cy);ctx.rotate(time*.035);
+      for(let layer=0;layer<9;layer++){const r=base*(.055+layer*.047)*(1+kick*.14);ctx.beginPath();
+        for(let i=0;i<=240;i++){const a=i/240*Math.PI*2,petal=1+.18*Math.cos(4*a+phase+layer*.24)+.07*Math.sin(9*a-phase*1.3);
+          const x=Math.cos(a)*r*petal,y=Math.sin(a)*r*petal*(.58+.05*Math.sin(phase+layer));if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
+        ctx.closePath();ctx.strokeStyle=layer%2?c1:c2;ctx.globalAlpha=.16+layer*.035+treble*.1+kick*.1;ctx.lineWidth=1.2+layer*.18+kick*.45;
+        ctx.shadowBlur=layer%3===0?8+kick*12:0;ctx.stroke();}
+      for(let i=0;i<64;i++){const a=i/64*Math.PI*2+phase*(i%2?1:-1),r=base*(.12+.27*(.5+.5*Math.sin(time*.55+i*1.71)));
+        ctx.beginPath();ctx.arc(Math.cos(a)*r,Math.sin(a)*r*.58,1+treble*1.5+kick*1.2,0,Math.PI*2);ctx.fillStyle=i%2?c1:c2;ctx.globalAlpha=.22+.4*(.5+.5*Math.sin(time+i));ctx.fill();}
+      ctx.restore();ctx.beginPath();ctx.arc(cx,cy,base*(.025+kick*.009),0,Math.PI*2);ctx.fillStyle='#fff';ctx.globalAlpha=.95;ctx.shadowColor=c2;ctx.shadowBlur=22+kick*32;ctx.fill();
+    } else if (effectMode === 'wormhole') {
+      const base=Math.min(w,h),spin=time*.22+bass*.18;ctx.save();ctx.translate(cx,cy);
+      for(let ring=0;ring<34;ring++){const t=ring/33,d=t*t*(1+kick*.16),rx=base*(.035+d*.52),ry=rx*(.48+.08*Math.sin(time*.5+ring*.19));ctx.beginPath();
+        for(let i=0;i<=72;i++){const a=i/72*Math.PI*2,twist=spin+d*2.4+Math.sin(a*3+time+ring*.1)*.025,x=Math.cos(a+twist)*rx,y=Math.sin(a+twist)*ry;
+          if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.closePath();ctx.strokeStyle=ring%2?c1:c2;ctx.globalAlpha=.12+t*.28+kick*.12;ctx.lineWidth=.8+t*1.6+treble*.5;ctx.stroke();}
+      for(let ray=0;ray<48;ray++){const a=ray/48*Math.PI*2+spin;ctx.beginPath();ctx.moveTo(Math.cos(a)*base*.04,Math.sin(a)*base*.02);
+        ctx.bezierCurveTo(Math.cos(a+.4)*base*.18,Math.sin(a+.4)*base*.12,Math.cos(a-.25)*base*.36,Math.sin(a-.25)*base*.22,
+          Math.cos(a+spin*.15)*base*.56,Math.sin(a+spin*.15)*base*.27);ctx.strokeStyle=ray%2?c1:c2;ctx.globalAlpha=.12+treble*.12+kick*.12;ctx.lineWidth=.7+kick*.6;ctx.stroke();}
+      ctx.restore();ctx.beginPath();ctx.arc(cx,cy,base*(.025+kick*.008),0,Math.PI*2);ctx.fillStyle='#020208';ctx.globalAlpha=.95;ctx.fill();ctx.strokeStyle=c2;ctx.globalAlpha=.65;ctx.lineWidth=2+kick;ctx.stroke();
     }
     ctx.restore();
   }
