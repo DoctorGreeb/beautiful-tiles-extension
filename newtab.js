@@ -322,6 +322,15 @@
       };
       // если favicon долго грузится — всё равно видна плитка-квадрат
       img.style.background = 'transparent';
+      // Геометрические боковые грани дают плитке настоящий объём при наклоне.
+      const sideRight = document.createElement('span');
+      sideRight.className = 'tile-3d-face tile-3d-face-right';
+      sideRight.setAttribute('aria-hidden', 'true');
+      const sideBottom = document.createElement('span');
+      sideBottom.className = 'tile-3d-face tile-3d-face-bottom';
+      sideBottom.setAttribute('aria-hidden', 'true');
+      icon.appendChild(sideRight);
+      icon.appendChild(sideBottom);
       icon.appendChild(img);
       const title = document.createElement('div');
       title.className = 'tile-title';
@@ -334,8 +343,10 @@
         const rect = el.getBoundingClientRect();
         const nx = (e.clientX - rect.left) / rect.width;
         const ny = (e.clientY - rect.top) / rect.height;
-        el.style.setProperty('--tile-tilt-x', ((0.5 - ny) * 16).toFixed(2) + 'deg');
-        el.style.setProperty('--tile-tilt-y', ((nx - 0.5) * 18).toFixed(2) + 'deg');
+        // Наклон направлен от курсора: при движении к краю открывается
+        // соответствующая боковая грань, а не просто вращается вся карточка.
+        el.style.setProperty('--tile-tilt-x', ((ny - 0.5) * 25).toFixed(2) + 'deg');
+        el.style.setProperty('--tile-tilt-y', ((0.5 - nx) * 27).toFixed(2) + 'deg');
         el.style.setProperty('--tile-glow-x', (nx * 100).toFixed(1) + '%');
         el.style.setProperty('--tile-glow-y', (ny * 100).toFixed(1) + '%');
       });
@@ -1802,6 +1813,10 @@
   let effectMode = ALLOWED_EFFECTS.includes(localStorage.getItem('gmt_effect'))
     ? localStorage.getItem('gmt_effect') : 'fractals';
 
+  // Кэш пространственных коэффициентов квазикристалла. Пересчитывается
+  // только при изменении размеров canvas, а не на каждом кадре анимации.
+  let quasiworldCache = null;
+
   function drawProceduralEffect(ctx, w, h, time, c1, c2) {
     const cx = w * 0.5, cy = h * 0.5;
     // Новые шесть режимов получают отдельную усиленную шкалу реакции.
@@ -2436,19 +2451,56 @@
         ctx.moveTo(cx-Math.cos(a)*r,cy-Math.sin(a)*r);ctx.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r);}
       ctx.strokeStyle=c2;ctx.globalAlpha=.5+kick*.25;ctx.lineWidth=1+treble;ctx.stroke();
     } else if (effectMode === 'quasiworld') {
-      // Восьмикратная квазипериодическая структура: сумма волн по восьми
-      // иррационально-связанным направлениям даёт узор без повторяющейся ячейки.
-      const base=Math.min(w,h),step=Math.max(3,Math.floor(base/230)),scale=base*(.012+bass*.0015),phase=time*.19+kick*.55;
-      const dirs=8,threshold=.34+mid*.12+kick*.2;
-      for(let y=0;y<h;y+=step){for(let x=0;x<w;x+=step){
-        const X=(x-cx)/scale,Y=(y-cy)/scale;let field=0,detailField=0;
-        for(let k=0;k<dirs;k++){const a=k*Math.PI/dirs+Math.sin(time*.07+k)*.012;
-          const q=X*Math.cos(a)+Y*Math.sin(a);field+=Math.cos(q+phase*(k%2?1:-1));
-          detailField+=Math.cos(q*1.618-phase*.63+k*.17);}
-        const ridge=Math.abs(field),edge=Math.abs(detailField);
-        if(ridge<threshold||edge<.16+treble*.08){ctx.globalAlpha=.2+Math.max(0,1-ridge/threshold)*.48+kick*.12;
-          ctx.fillStyle=(Math.round(detailField*2)&1)?c1:c2;ctx.fillRect(x,y,step*(.7+Math.max(0,1-ridge/threshold)*.45),step*(.7+Math.max(0,1-edge)*.35));}
-      }}
+      // Квазикристалл строится из восьми иррационально связанных волн.
+      // Пространственная часть волн заранее кэшируется: в каждом кадре
+      // остаются только быстрые операции над typed arrays и отрисовка ячеек.
+      const base=Math.min(w,h),step=Math.max(5,Math.floor(base/150));
+      const scale=base*.014,cols=Math.ceil(w/step),rows=Math.ceil(h/step);
+      const phase=time*.19+kick*.55,threshold=.34+mid*.12+kick*.2;
+      if(!quasiworldCache||quasiworldCache.w!==w||quasiworldCache.h!==h||quasiworldCache.step!==step){
+        const count=cols*rows;
+        const fieldCos=new Float32Array(count),fieldSin=new Float32Array(count);
+        const detailCos=new Float32Array(count),detailSin=new Float32Array(count);
+        const dirCos=new Float32Array(8),dirSin=new Float32Array(8);
+        for(let k=0;k<8;k++){const a=k*Math.PI/8;dirCos[k]=Math.cos(a);dirSin[k]=Math.sin(a);}
+        let index=0;
+        for(let gy=0;gy<rows;gy++){
+          const Y=(gy*step-cy)/scale;
+          for(let gx=0;gx<cols;gx++){
+            const X=(gx*step-cx)/scale;
+            let fc=0,fs=0,dc=0,ds=0;
+            for(let k=0;k<8;k++){
+              const q=X*dirCos[k]+Y*dirSin[k];
+              const cq=Math.cos(q),sq=Math.sin(q),sign=(k&1)?-1:1;
+              fc+=cq;fs+=sq*sign;
+              const d=q*1.618+k*.17;
+              dc+=Math.cos(d);ds+=Math.sin(d);
+            }
+            fieldCos[index]=fc;fieldSin[index]=fs;
+            detailCos[index]=dc;detailSin[index]=ds;
+            index++;
+          }
+        }
+        quasiworldCache={w,h,step,cols,rows,fieldCos,fieldSin,detailCos,detailSin};
+      }
+      const cache=quasiworldCache;
+      const cp=Math.cos(phase),sp=Math.sin(phase);
+      const dcp=Math.cos(phase*.63),dsp=Math.sin(phase*.63);
+      let index=0;
+      for(let gy=0;gy<cache.rows;gy++){
+        const y=gy*step;
+        for(let gx=0;gx<cache.cols;gx++,index++){
+          const field=cache.fieldCos[index]*cp-cache.fieldSin[index]*sp;
+          const detailField=cache.detailCos[index]*dcp+cache.detailSin[index]*dsp;
+          const ridge=Math.abs(field),edge=Math.abs(detailField);
+          if(ridge<threshold||edge<.16+treble*.08){
+            const strength=Math.max(0,1-ridge/threshold);
+            ctx.globalAlpha=.2+strength*.48+kick*.12;
+            ctx.fillStyle=(Math.round(detailField*2)&1)?c1:c2;
+            ctx.fillRect(gx*step,y,step*(.7+strength*.45),step*(.7+Math.max(0,1-edge)*.35));
+          }
+        }
+      }
       ctx.globalAlpha=.34+kick*.2;ctx.lineWidth=1+treble*.5;ctx.strokeStyle=c2;
       for(let k=0;k<8;k++){const a=k*Math.PI/8+time*.018,r=base*(.13+.018*Math.sin(time*.5+k));
         ctx.beginPath();ctx.moveTo(cx-Math.cos(a)*r,cy-Math.sin(a)*r);ctx.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r);ctx.stroke();}
