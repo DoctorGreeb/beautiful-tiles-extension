@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Новая вкладка</title>
+  <title>Greeb Music Tiles</title>
   <link rel="stylesheet" href="newtab.css">
 </head>
 <body>
@@ -18,9 +18,9 @@
           <h1 class="logo">Greeb Music Tiles</h1>
         </div>
         <div class="header-right">
-          <button class="ym-connect-btn" id="ymConnectBtn" title="Показать плеер Spotify внизу">
-            <span class="ym-icon">♪</span>
-            <span class="ym-text">Музыка</span>
+          <button class="spotify-dock-btn" id="spotifyDockBtn" title="Показать плеер Spotify">
+            <span class="spotify-dock-icon">♫</span>
+            <span class="spotify-dock-label">Spotify</span>
             <span class="audio-dot" id="audioStatus" title="Захват звука"></span>
           </button>
           <div class="theme-wrap">
@@ -121,53 +121,17 @@
       </main>
     </div>
 
-    <!-- Right: Yandex Music window panel -->
-    <aside class="ym-panel" id="ymPanel">
-      <div class="ym-panel-header">
-        <div class="ym-panel-title">
-          <span class="ym-panel-dot"></span>
-          Яндекс.Музыка
-        </div>
-        <div class="ym-panel-actions">
-          <button class="ym-panel-btn" id="ymReload" title="Обновить">↻</button>
-          <button class="ym-panel-btn" id="ymOpenTab" title="Открыть в новой вкладке">↗</button>
-          <button class="ym-panel-btn" id="ymClosePanel" title="Закрыть">✕</button>
-        </div>
-      </div>
-      <div class="ym-panel-body">
-        <iframe
-          id="ymFrame"
-          src="about:blank"
-          title="Яндекс.Музыка"
-          allow="autoplay; encrypted-media; fullscreen"
-          referrerpolicy="no-referrer-when-downgrade"
-        ></iframe>
-        <div class="ym-fallback" id="ymFallback" hidden>
-          <div class="ym-fallback-icon">♪</div>
-          <h3>Не удалось встроить страницу</h3>
-          <p>Яндекс.Музыка блокирует отображение внутри других страниц (защита от встраивания).</p>
-          <button class="btn-primary" id="ymFallbackOpen">Открыть Яндекс.Музыку</button>
-          <p class="ym-fallback-hint">После открытия можно управлять музыкой из панели внизу</p>
-        </div>
-      </div>
-    </aside>
   </div>
 
   <!-- Spotify dock under tiles -->
   <div class="spotify-dock visible" id="spotifyDock">
     <div class="spotify-dock-inner">
       <div class="spotify-embed-wrap">
-        <iframe
-          id="spotifyEmbed"
-          style="border-radius:0"
-          src="https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M?utm_source=generator&theme=0"
-          width="100%"
-          height="352"
-          frameBorder="0"
-          allowfullscreen=""
-          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-          loading="lazy"
-        ></iframe>
+        <div id="spotifyEmbed" class="spotify-embed-host" aria-label="Встроенный плеер Spotify"></div>
+      </div>
+      <div class="spotify-now-playing" id="spotifyNowPlaying" aria-live="polite">
+        <span class="spotify-now-playing-label">СЕЙЧАС ИГРАЕТ</span>
+        <a id="spotifyTrackLink" href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer">Выбери трек в Spotify</a>
       </div>
       <div class="spotify-dock-tools">
         <button type="button" id="spotifySyncBtn" class="btn-spotify-login">Синхрон. звук</button>
@@ -247,5 +211,6 @@
   </div>
 
   <script src="newtab.js"></script>
+  <script async src="https://open.spotify.com/embed/iframe-api/v1"></script>
 </body>
 </html>
