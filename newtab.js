@@ -2466,7 +2466,8 @@
     if (button) {
       button.classList.toggle('active', enabled);
       button.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-      button.textContent = enabled ? 'Автосмена: включена' : 'Автосмена эффектов';
+      button.textContent = 'Автосмена';
+      button.title = enabled ? 'Автоматическая смена эффектов включена' : 'Включить автоматическую смену эффектов';
     }
     if (autoEffectTimer) clearInterval(autoEffectTimer);
     autoEffectTimer = null;
