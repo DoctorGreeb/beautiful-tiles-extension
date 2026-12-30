@@ -293,19 +293,39 @@
     });
   }
 
+  let historySearchRequest = 0;
+
   function loadHistoryList(query) {
     const list = document.getElementById('bookmarksList');
     if (!list) return;
+
+    const requestId = ++historySearchRequest;
     list.innerHTML = '<div class="bm-loading">Загрузка истории…</div>';
-    chrome.history.search({ text: '', startTime: 0, maxResults: 5000 }, function(items) {
-      if (chrome.runtime.lastError) {
-        list.innerHTML = '<div class="bm-empty">Не удалось загрузить историю. Проверь разрешение истории в расширении.</div>';
-        return;
+
+    try {
+      // Не запрашиваем всю историю с момента установки Chrome:
+      // ограничиваем выборку последним годом и используем поиск Chrome.
+      chrome.history.search({
+        text: (query || '').trim(),
+        startTime: Date.now() - 365 * 24 * 60 * 60 * 1000,
+        maxResults: 1000
+      }, function(items) {
+        if (requestId !== historySearchRequest) return;
+
+        if (chrome.runtime.lastError) {
+          list.innerHTML = '<div class="bm-empty">Не удалось загрузить историю. Проверь разрешение истории в настройках расширения.</div>';
+          return;
+        }
+
+        const visits = (items || []).filter(item => item.url && /^https?:\/\//i.test(item.url));
+        visits.sort((a, b) => (b.lastVisitTime || 0) - (a.lastVisitTime || 0));
+        renderPickerItems(visits, '');
+      });
+    } catch (error) {
+      if (requestId === historySearchRequest) {
+        list.innerHTML = '<div class="bm-empty">Ошибка при обращении к истории Chrome.</div>';
       }
-      const visits = (items || []).filter(item => item.url && /^https?:\/\//i.test(item.url));
-      visits.sort((a, b) => (b.lastVisitTime || 0) - (a.lastVisitTime || 0));
-      renderPickerItems(visits, query);
-    });
+    }
   }
 
   function renderPickerItems(items, query) {
