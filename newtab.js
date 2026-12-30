@@ -327,7 +327,7 @@
   let bassSmooth = 0, midSmooth = 0, trebleSmooth = 0, beatPulse = 0, bassPrevious = 0;
   let energyPrevious = 0, lastBeatAt = 0;
   let tesseractAngle = 0;
-  const ALLOWED_FRACTALS = ['sierpinski','koch','dragon','fern','tree','spiral','pythagoras','carpet','square_spiral'];
+  const ALLOWED_FRACTALS = ['sierpinski','koch','dragon','fern','tree','spiral','pythagoras','carpet','square_spiral','hilbert','vicsek','gosper'];
   let fractalMode = ALLOWED_FRACTALS.includes(localStorage.getItem('gmt_fractal')) ? localStorage.getItem('gmt_fractal') : 'sierpinski';
   let shapeMode = localStorage.getItem('gmt_shape') || 'tesseract';
   let shiftHue = 0;
@@ -498,7 +498,7 @@
     const kick = Math.min(1, beatPulse * vizParams.pulse);
     const zoomRate = (0.32 + bass * 0.28 + kick * 0.45) * Math.max(0.1, vizParams.zoomSpeed);
     // Квадратные фракталы получают более широкий диапазон: 1x → 60x → 1x.
-    const zoomLimit = (type === 'pythagoras' || type === 'carpet' || type === 'square_spiral') ? 60 : 30;
+    const zoomLimit = (type === 'pythagoras' || type === 'carpet' || type === 'square_spiral' || type === 'hilbert' || type === 'vicsek' || type === 'gosper') ? 60 : 30;
     fractalZoom *= Math.exp(fractalZoomDirection * zoomRate * dt);
     if (fractalZoom >= zoomLimit) { fractalZoom = zoomLimit; fractalZoomDirection = -1; }
     else if (fractalZoom <= 1) { fractalZoom = 1; fractalZoomDirection = 1; }
@@ -744,15 +744,16 @@
   function drawPythagorasTree(ctx, w, h, c1, c2, time) {
     const beat = Math.min(1, bassSmooth * vizParams.sens + beatPulse * vizParams.pulse);
     ctx.save();
-    // Центрируем всё дерево относительно экрана, а не прижимаем корень к нижнему краю.
+    // Ствол находится чуть ниже центра, а ветви растут вверх.
+    // Мягкая степень зума сохраняет всё дерево в пределах экрана даже на 60x.
     ctx.translate(w * 0.5, h * 0.5);
-    ctx.rotate(fractalRot * 1.15);
-    const zoom = Math.pow(fractalZoom, 0.32);
+    ctx.rotate(fractalRot * 0.42);
+    const zoom = Math.pow(fractalZoom, 0.12);
     ctx.scale(zoom, zoom);
-    // Корень расположен ниже центра, чтобы крона и ветви занимали центральную область.
-    ctx.translate(0, h * 0.22);
-    const scale = Math.min(w, h) * (0.19 + beat * 0.025);
-    ctx.scale(scale, -scale);
+    ctx.translate(0, h * 0.18);
+    const scale = Math.min(w, h) * (0.145 + beat * 0.008);
+    // Не отражаем Y: отрицательные координаты ветвей должны идти вверх по экрану.
+    ctx.scale(scale, scale);
 
     function branch(x, y, size, angle, depth) {
       if (depth <= 0 || size < 0.018) return;
@@ -867,6 +868,118 @@
     ctx.globalAlpha = 1;
   }
 
+  // Кривая Гильберта: непрерывный самопересекающийся путь с плавным вращением.
+  function drawHilbert(ctx, w, h, c1, c2, time) {
+    const beat = Math.min(1, bassSmooth * vizParams.sens + beatPulse * vizParams.pulse);
+    const depth = 6;
+    const points = [];
+    function hilbert(level, x0, y0, xi, xj, yi, yj) {
+      if (level <= 0) {
+        points.push([x0 + (xi + yi) / 2, y0 + (xj + yj) / 2]);
+        return;
+      }
+      hilbert(level - 1, x0, y0, yi / 2, yj / 2, xi / 2, xj / 2);
+      hilbert(level - 1, x0 + xi / 2, y0 + xj / 2, xi / 2, xj / 2, yi / 2, yj / 2);
+      hilbert(level - 1, x0 + xi / 2 + yi / 2, y0 + xj / 2 + yj / 2, xi / 2, xj / 2, yi / 2, yj / 2);
+      hilbert(level - 1, x0 + xi / 2 + yi, y0 + xj / 2 + yj, -yi / 2, -yj / 2, -xi / 2, -xj / 2);
+    }
+    hilbert(depth, 0, 0, 1, 0, 0, 1);
+    const side = Math.min(w, h) * 0.76;
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(fractalRot * 0.7 + Math.sin(time * 0.3) * 0.08);
+    const z = Math.pow(fractalZoom, 0.12);
+    ctx.scale(z * (1 + beat * 0.035), z * (1 + beat * 0.035));
+    ctx.translate(-side / 2, -side / 2);
+    ctx.beginPath();
+    points.forEach((p, i) => {
+      const x = p[0] * side, y = p[1] * side;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = c1;
+    ctx.lineWidth = Math.max(1, side * 0.0025);
+    ctx.globalAlpha = 0.7 + beatPulse * 0.2;
+    ctx.stroke();
+    // Бегущий световой маркер подчёркивает непрерывность кривой.
+    const marker = Math.floor((time * 90) % points.length);
+    const mp = points[marker];
+    ctx.fillStyle = c2;
+    ctx.globalAlpha = 0.9;
+    ctx.beginPath(); ctx.arc(mp[0] * side, mp[1] * side, 3 + beat * 3, 0, Math.PI * 2); ctx.fill();
+    ctx.restore(); ctx.globalAlpha = 1;
+  }
+
+  // Фрактал Виксека: центральный квадрат и четыре угловые копии на каждом уровне.
+  function drawVicsek(ctx, w, h, c1, c2, time) {
+    const beat = Math.min(1, bassSmooth * vizParams.sens + beatPulse * vizParams.pulse);
+    const size = Math.min(w, h) * 0.78;
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(fractalRot * 0.85 + time * 0.025);
+    const z = Math.pow(fractalZoom, 0.12);
+    ctx.scale(z * (1 + beat * 0.04), z * (1 + beat * 0.04));
+    function cell(x, y, side, level, phase) {
+      const shimmer = 0.72 + 0.28 * Math.sin(time * 3 + phase + beatPulse * 4);
+      ctx.globalAlpha = (0.42 + level * 0.12) * shimmer;
+      ctx.fillStyle = (level + phase) % 2 ? c1 : c2;
+      ctx.fillRect(x - side / 2, y - side / 2, side, side);
+      if (level <= 0) return;
+      const next = side / 3;
+      const offset = side * 2 / 3;
+      cell(x, y, next, level - 1, phase + 1);
+      cell(x - offset, y - offset, next, level - 1, phase + 2);
+      cell(x + offset, y - offset, next, level - 1, phase + 3);
+      cell(x - offset, y + offset, next, level - 1, phase + 4);
+      cell(x + offset, y + offset, next, level - 1, phase + 5);
+    }
+    cell(0, 0, size, 3, 0);
+    ctx.restore(); ctx.globalAlpha = 1;
+  }
+
+  // Кривая Госпера: шестиугольная рекурсивная лента с вращающимися цветными слоями.
+  function drawGosper(ctx, w, h, c1, c2, time) {
+    const beat = Math.min(1, bassSmooth * vizParams.sens + beatPulse * vizParams.pulse);
+    let commands = 'A';
+    for (let d = 0; d < 4; d++) {
+      let next = '';
+      for (const ch of commands) {
+        if (ch === 'A') next += 'A-B--B+A++AA+B-';
+        else if (ch === 'B') next += '+A-BB--B-A++A+B';
+        else next += ch;
+      }
+      commands = next;
+    }
+    const step = Math.min(w, h) * 0.76 / Math.sqrt(commands.length);
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(fractalRot * 0.65 + Math.sin(time * 0.22) * 0.1);
+    const z = Math.pow(fractalZoom, 0.12);
+    ctx.scale(z * (1 + beat * 0.035), z * (1 + beat * 0.035));
+    let x = 0, y = 0, angle = 0;
+    const coords = [[x, y]];
+    for (const ch of commands) {
+      if (ch === 'A' || ch === 'B') {
+        x += Math.cos(angle) * step;
+        y += Math.sin(angle) * step;
+        coords.push([x, y]);
+      } else if (ch === '+') angle += Math.PI / 3;
+      else if (ch === '-') angle -= Math.PI / 3;
+    }
+    const xs = coords.map(p => p[0]), ys = coords.map(p => p[1]);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const fit = Math.min(1, Math.min(w * 0.72 / Math.max(1, maxX - minX), h * 0.72 / Math.max(1, maxY - minY)));
+    ctx.scale(fit, fit);
+    ctx.translate(-(minX + maxX) / 2, -(minY + maxY) / 2);
+    ctx.beginPath();
+    coords.forEach((p, i) => { if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]); });
+    ctx.strokeStyle = c1;
+    ctx.lineWidth = Math.max(0.8, step * 0.18);
+    ctx.globalAlpha = 0.72 + beatPulse * 0.18;
+    ctx.stroke();
+    ctx.restore(); ctx.globalAlpha = 1;
+  }
+
   function drawVisualizer(canvas) {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -928,6 +1041,12 @@
       drawSierpinskiCarpet(ctx, w, h, c1, c2, time);
     } else if (fractalMode === 'square_spiral') {
       drawSquareSpiral(ctx, w, h, c1, c2, time);
+    } else if (fractalMode === 'hilbert') {
+      drawHilbert(ctx, w, h, c1, c2, time);
+    } else if (fractalMode === 'vicsek') {
+      drawVicsek(ctx, w, h, c1, c2, time);
+    } else if (fractalMode === 'gosper') {
+      drawGosper(ctx, w, h, c1, c2, time);
     } else if (fractalMode === 'spiral') {
       ctx.save();
       ctx.translate(w * 0.5, h * 0.5);
