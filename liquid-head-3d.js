@@ -102,7 +102,32 @@ function createCube() {
   activeTexture.magFilter = THREE.LinearFilter;
   activeTexture.generateMipmaps = true;
 
-  const geometry = new THREE.BoxGeometry(1.08, 1.08, 1.08);
+  // Небольшое скругление рёбер: делим каждую грань на сегменты
+  // и слегка сдвигаем вершины к поверхности скруглённого куба.
+  // UV-координаты и группы материалов BoxGeometry сохраняются,
+  // поэтому изображение плитки остаётся на всех шести сторонах.
+  const geometry = new THREE.BoxGeometry(1.08, 1.08, 1.08, 5, 5, 5);
+  const position = geometry.attributes.position;
+  const half = 1.08 / 2;
+  const radius = 0.085;
+  const inner = half - radius;
+  const point = new THREE.Vector3();
+  const core = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+
+  for (let i = 0; i < position.count; i++) {
+    point.fromBufferAttribute(position, i);
+    core.set(
+      THREE.MathUtils.clamp(point.x, -inner, inner),
+      THREE.MathUtils.clamp(point.y, -inner, inner),
+      THREE.MathUtils.clamp(point.z, -inner, inner)
+    );
+    normal.subVectors(point, core).normalize();
+    point.copy(core).addScaledVector(normal, radius);
+    position.setXYZ(i, point.x, point.y, point.z);
+  }
+  position.needsUpdate = true;
+  geometry.computeVertexNormals();
   const materials = Array.from({ length: 6 }, () => new THREE.MeshBasicMaterial({
     map: activeTexture,
     color: 0xffffff,
