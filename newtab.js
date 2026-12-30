@@ -328,6 +328,24 @@
       title.textContent = tile.title;
       el.appendChild(icon);
       el.appendChild(title);
+      // Наклоняем плитку вслед за курсором: координаты задаются CSS-переменными,
+      // а сама анимация выполняется композитором без постоянного JS-цикла.
+      el.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'touch') return;
+        const rect = el.getBoundingClientRect();
+        const nx = (e.clientX - rect.left) / rect.width;
+        const ny = (e.clientY - rect.top) / rect.height;
+        el.style.setProperty('--tile-tilt-x', ((0.5 - ny) * 16).toFixed(2) + 'deg');
+        el.style.setProperty('--tile-tilt-y', ((nx - 0.5) * 18).toFixed(2) + 'deg');
+        el.style.setProperty('--tile-glow-x', (nx * 100).toFixed(1) + '%');
+        el.style.setProperty('--tile-glow-y', (ny * 100).toFixed(1) + '%');
+      });
+      el.addEventListener('pointerleave', () => {
+        el.style.setProperty('--tile-tilt-x', '0deg');
+        el.style.setProperty('--tile-tilt-y', '0deg');
+        el.style.setProperty('--tile-glow-x', '50%');
+        el.style.setProperty('--tile-glow-y', '50%');
+      });
       el.addEventListener('click', (e) => { if (e.button === 0) window.location.href = tile.url; });
       el.addEventListener('contextmenu', (e) => { e.preventDefault(); showContextMenu(e.clientX, e.clientY, tile.id); });
       container.appendChild(el);
@@ -1781,7 +1799,7 @@
 
   // Отдельный режим процедурных эффектов. Все формы строятся математически
   // каждый кадр, без заранее подготовленных изображений.
-  const ALLOWED_EFFECTS = ['fractals','aurora','orbitals','plasma','attractor','interference','magnetic','mobius','gyroid','knot','voronoi','coral','hyperflower','klein','supernova','turbulence','quantum','harmonics','icefield','schwarz','cellular','menger','quasar','exoplanets','lensing','penrose','topography','pulsar','nebula','wormhole','quasiworld','hyperbolic','substitution','cellularLife','projection5d','voronoi2','knot4d','voronoi2','knot4d'];
+  const ALLOWED_EFFECTS = ['fractals','aurora','orbitals','plasma','attractor','interference','magnetic','mobius','gyroid','knot','voronoi','coral','hyperflower','klein','supernova','turbulence','quantum','harmonics','icefield','schwarz','cellular','menger','quasar','exoplanets','lensing','penrose','topography','pulsar','nebula','wormhole','quasiworld','hyperbolic','substitution','cellularLife','projection5d','knot4d','knot4d'];
   let effectMode = ALLOWED_EFFECTS.includes(localStorage.getItem('gmt_effect'))
     ? localStorage.getItem('gmt_effect') : 'fractals';
   // Кэш пространственных коэффициентов: дорогая тригонометрия квазикристалла
@@ -2421,55 +2439,6 @@
       ctx.beginPath();for(let k=0;k<5;k++){const a=k*Math.PI/5+time*.035,r=Math.min(w,h)*(.12+.025*Math.sin(time*.7+k+kick));
         ctx.moveTo(cx-Math.cos(a)*r,cy-Math.sin(a)*r);ctx.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r);}
       ctx.strokeStyle=c2;ctx.globalAlpha=.5+kick*.25;ctx.lineWidth=1+treble;ctx.stroke();
-    } else if (effectMode === 'voronoi2') {
-      // Облегчённая диаграмма второго порядка: ограничиваем число ячеек
-      // и сайтов, чтобы стоимость кадра оставалась предсказуемой на 4K.
-      const base=Math.min(w,h),step=Math.max(12,Math.ceil(base/72));
-      const cols=Math.ceil(w/step),rows=Math.ceil(h/step);
-      const cacheKey=w+'x'+h;
-      if(!window.__gmtVoronoi2||window.__gmtVoronoi2.key!==cacheKey){
-        const sites=[];
-        // 20 сайтов достаточно для читаемой структуры, но в разы дешевле прежних 34.
-        for(let i=0;i<20;i++){
-          const a=i*2.3999632297,r=.09+.37*Math.sqrt((i+.5)/20);
-          sites.push({x:cx+Math.cos(a)*w*r,y:cy+Math.sin(a)*h*r,phase:i*1.73});
-        }
-        window.__gmtVoronoi2={key:cacheKey,sites};
-      }
-      const sites=window.__gmtVoronoi2.sites;
-      // Один проход: ищем две ближайшие точки и рисуем крупные цветовые ячейки.
-      // Убраны тысячи strokeRect и тригонометрия из внутреннего цикла.
-      for(let gy=0;gy<rows;gy++){
-        const y=gy*step,py=y+step*.5;
-        for(let gx=0;gx<cols;gx++){
-          const x=gx*step,px=x+step*.5;
-          let d1=Infinity,d2=Infinity,i1=0,i2=1;
-          for(let i=0;i<sites.length;i++){
-            const dx=px-sites[i].x,dy=py-sites[i].y,d=dx*dx+dy*dy;
-            if(d<d1){d2=d1;i2=i1;d1=d;i1=i;}
-            else if(d<d2){d2=d;i2=i;}
-          }
-          const pair=(i1+i2),edge=Math.max(0,1-(d2-d1)/(base*base*.022));
-          ctx.fillStyle=((pair)&1)?c1:c2;
-          ctx.globalAlpha=.22+edge*.34+kick*.16;
-          ctx.fillRect(x,y,step+1,step+1);
-          // Подсветка границ только там, где два ближайших сайта почти равны.
-          if(edge>.48){
-            ctx.globalAlpha=.12+edge*.22+treble*.08;
-            ctx.fillStyle=c2;
-            ctx.fillRect(x,y,step,Math.max(1,step*.055));
-          }
-        }
-      }
-      // Сайты рисуются отдельно, без дорогих теней и лишних обводок.
-      ctx.lineWidth=1;
-      for(let i=0;i<sites.length;i++){
-        const s=sites[i],radius=2+kick*1.8;
-        ctx.beginPath();ctx.arc(s.x,s.y,radius,0,Math.PI*2);
-        ctx.fillStyle=i%2?c1:c2;ctx.globalAlpha=.72+treble*.12;ctx.fill();
-        ctx.beginPath();ctx.arc(s.x,s.y,4+kick*2.5,0,Math.PI*2);
-        ctx.strokeStyle=c2;ctx.globalAlpha=.2+kick*.12;ctx.stroke();
-      }
     } else if (effectMode === 'knot4d') {
       // Кривая (3,5) на клиффордовой поверхности в R4.
       // Вращаем шесть плоскостей 4D и проецируем в 2D с перспективой по скрытым осям.
