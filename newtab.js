@@ -336,7 +336,15 @@
       title.textContent = tile.title;
       el.appendChild(icon);
       el.appendChild(title);
-      el.addEventListener('pointerenter', () => document.dispatchEvent(new CustomEvent('liquid-head-enter', { detail: { icon } })));
+      let liquidHeadTimer = null;
+      el.addEventListener('pointerenter', () => {
+        clearTimeout(liquidHeadTimer);
+        liquidHeadTimer = setTimeout(() => {
+          document.dispatchEvent(new CustomEvent('liquid-head-enter', {
+            detail: { icon, image: img }
+          }));
+        }, 2000);
+      });
       // Курсор задаёт усиленный наклон 3D-плитки и положение блика.
       el.addEventListener('pointermove', (e) => {
         if (e.pointerType === 'touch') return;
@@ -356,6 +364,7 @@
         el.style.setProperty('--tile-tilt-y', '0deg');
         el.style.setProperty('--tile-glow-x', '50%');
         el.style.setProperty('--tile-glow-y', '50%');
+        clearTimeout(liquidHeadTimer);
         document.dispatchEvent(new Event('liquid-head-leave'));
       });
       el.addEventListener('click', (e) => { if (e.button === 0) window.location.href = tile.url; });
@@ -783,6 +792,7 @@
       midSmooth *= decay;
       trebleSmooth *= decay;
       beatPulse *= Math.exp(-frameDelta * 8);
+      window.__gmtMouthLevel = 0;
       const dot = document.getElementById('audioStatus');
       if (dot) dot.classList.remove('beat');
       return;
@@ -830,6 +840,8 @@
       energy += sample * sample;
     }
     energy = Math.sqrt(energy / timeData.length);
+    // Передаём реальную громкость/бас в шейдер рта жидкометаллической головы.
+    window.__gmtMouthLevel = Math.min(1, energy * 3.2 + bassSmooth * 0.72);
 
     const bassRise = bass - bassPrevious;
     const energyRise = energy - energyPrevious;
