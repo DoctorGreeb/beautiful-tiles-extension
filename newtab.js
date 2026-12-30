@@ -31,6 +31,21 @@
     try { return new URL(url).hostname; } catch { return ''; }
   }
 
+  // Приводим обычный ввод адреса к полноценной ссылке.
+  // Например: wildberries.ru -> https://wildberries.ru/
+  function normalizeTileUrl(value) {
+    let url = (value || '').trim();
+    if (!url) return '';
+    if (url.startsWith('//')) url = 'https:' + url;
+    else if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+
+    const parsed = new URL(url);
+    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) {
+      throw new Error('Некорректный адрес сайта');
+    }
+    return parsed.href;
+  }
+
   function getFaviconUrl(url, size = 128) {
     const domain = getDomain(url);
     if (!domain) return '';
@@ -202,12 +217,22 @@
     currentCustomImage = null; previewWrap.hidden = true; imagePreview.src = '';
   });
 
+  if (tileUrlInput) tileUrlInput.addEventListener('input', () => tileUrlInput.setCustomValidity(''));
+
   if (tileForm) tileForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const title = tileTitleInput.value.trim();
-    let url = tileUrlInput.value.trim();
+    let url = '';
+    try {
+      url = normalizeTileUrl(tileUrlInput.value);
+      tileUrlInput.setCustomValidity('');
+    } catch (error) {
+      tileUrlInput.setCustomValidity('Введите адрес сайта, например wildberries.ru');
+      tileUrlInput.reportValidity();
+      return;
+    }
     if (!title || !url) return;
-    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    tileUrlInput.value = url;
     if (editingId) {
       const t = tiles.find(x => x.id === editingId);
       if (t) { t.title = title; t.url = url; t.customImage = currentCustomImage; }
