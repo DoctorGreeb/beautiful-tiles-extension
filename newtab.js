@@ -7,6 +7,7 @@
   let widgets = [];
   let contextWidgetId = null;
   let widgetClockTimer = null;
+  let widgetWeatherTimer = null;
   let editingId = null;
   let contextTileId = null;
   let currentCustomImage = null;
@@ -314,6 +315,7 @@
     if (!container) return;
     container.innerHTML = '';
     if (widgetClockTimer) clearInterval(widgetClockTimer);
+    if (widgetWeatherTimer) clearInterval(widgetWeatherTimer);
     tiles.forEach((tile, index) => {
       const el = document.createElement('div');
       el.className = 'tile';
@@ -379,6 +381,14 @@
     });
     widgets.forEach(widget => renderWidgetTile(widget));
     if (widgets.length) widgetClockTimer = setInterval(updateLiveWidgets, 1000);
+    if (widgets.some(widget => widget.type === 'weather')) {
+      widgetWeatherTimer = setInterval(() => {
+        container.querySelectorAll('.widget-tile').forEach(el => {
+          const widget = widgets.find(item => item.id === el.dataset.widgetId);
+          if (widget && widget.type === 'weather') refreshWeatherTile(el, widget);
+        });
+      }, 15 * 60 * 1000);
+    }
     const addTile = document.createElement('div');
     addTile.className = 'tile tile-add add-tile';
     addTile.innerHTML = '<div class="tile-icon"></div><div class="tile-title">Добавить</div>';
@@ -403,7 +413,7 @@
 
   contextMenu && contextMenu.addEventListener('click', (e) => {
     const btn = e.target.closest('button');
-    if (!btn || !contextTileId) return;
+    if (!btn || (!contextTileId && !contextWidgetId)) return;
     const action = btn.dataset.action;
     const widget = contextWidgetId ? widgets.find(item => item.id === contextWidgetId) : null;
     const tile = tiles.find(t => t.id === contextTileId);
@@ -418,6 +428,8 @@
       const city = prompt('Город для погоды:', widget.location || '');
       if (city === null) return;
       widget.location = city.trim();
+      delete widget.latitude;
+      delete widget.longitude;
       chrome.storage.local.set({ [WIDGETS_KEY]: widgets });
       renderTiles();
       return;
@@ -609,21 +621,19 @@
   }
 
   function locateWeatherWidget(widget) {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition(async position => {
-      try {
-        const { latitude, longitude } = position.coords;
-        const response = await fetch('https://geocoding-api.open-meteo.com/v1/reverse?latitude=' + latitude + '&longitude=' + longitude + '&language=ru&format=json');
-        const data = await response.json();
-        const place = data.results && data.results[0];
-        if (place) {
-          widget.location = [place.name, place.admin1].filter(Boolean).join(', ');
-          widget.latitude = latitude;
-          widget.longitude = longitude;
-          await new Promise(resolve => chrome.storage.local.set({ [WIDGETS_KEY]: widgets }, resolve));
-          renderTiles();
-        }
-      } catch (error) { console.warn('[Greeb] Could not resolve weather location:', error); }
+    if (!navigator.geolocation) {
+      const city = prompt('Введи город для погоды:', '');
+      if (city && city.trim()) {
+        widget.location = city.trim();
+        chrome.storage.local.set({ [WIDGETS_KEY]: widgets }, () => renderTiles());
+      }
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(position => {
+      widget.location = 'Моё местоположение';
+      widget.latitude = position.coords.latitude;
+      widget.longitude = position.coords.longitude;
+      chrome.storage.local.set({ [WIDGETS_KEY]: widgets }, () => renderTiles());
     }, () => {
       const city = prompt('Не удалось определить местоположение. Введи город для погоды:', '');
       if (city && city.trim()) {
