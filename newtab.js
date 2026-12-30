@@ -52,21 +52,110 @@
     return 'https://www.google.com/s2/favicons?domain=' + domain + '&sz=' + size;
   }
 
+  const SYNC_TILE_PREFIX = 'gmt_tile_';
+  const SYNC_READY_KEY = 'gmt_tiles_sync_initialized';
+  const SYNC_ITEM_LIMIT = 7000;
+
+  // Уменьшаем пользовательскую картинку, чтобы она помещалась в лимит
+  // одного элемента chrome.storage.sync (около 8 КБ).
+  function compressImageForSync(dataUrl) {
+    return new Promise(resolve => {
+      if (!dataUrl || typeof dataUrl !== 'string') return resolve(null);
+      const image = new Image();
+      image.onload = function() {
+        try {
+          const canvas = document.createElement('canvas');
+          const maxSide = 80;
+          const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
+          canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+          canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+          const context = canvas.getContext('2d');
+          context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+          let result = canvas.toDataURL('image/webp', 0.55);
+          if (result.length > SYNC_ITEM_LIMIT) result = canvas.toDataURL('image/jpeg', 0.4);
+          resolve(result.length <= SYNC_ITEM_LIMIT ? result : null);
+        } catch (error) {
+          resolve(null);
+        }
+      };
+      image.onerror = function() { resolve(null); };
+      image.src = dataUrl;
+    });
+  }
+
   function loadTiles() {
     return new Promise(resolve => {
-      chrome.storage.local.get(null, result => {
-        tiles = result[STORAGE_KEY] || result['tiles'] || result['beautiful_tiles_v1'] || [];
-        if (!Array.isArray(tiles)) tiles = [];
-        // persist under main key
-        if (tiles.length) chrome.storage.local.set({ [STORAGE_KEY]: tiles });
-        resolve(tiles);
+      chrome.storage.local.get(null, localResult => {
+        const localTiles = localResult[STORAGE_KEY] || localResult['tiles'] || localResult['beautiful_tiles_v1'] || [];
+        chrome.storage.sync.get(null, syncResult => {
+          if (chrome.runtime.lastError) {
+            tiles = Array.isArray(localTiles) ? localTiles : [];
+            resolve(tiles);
+            return;
+          }
+
+          const syncKeys = Object.keys(syncResult).filter(key => key.startsWith(SYNC_TILE_PREFIX));
+          const syncWasInitialized = syncResult[SYNC_READY_KEY] === true;
+
+          if (syncKeys.length || syncWasInitialized) {
+            tiles = syncKeys.map(key => syncResult[key]).filter(item => item && item.id && item.url);
+          } else {
+            // Первый запуск этой версии: переносим существующие локальные плитки в Sync.
+            tiles = Array.isArray(localTiles) ? localTiles : [];
+            saveTiles();
+          }
+
+          if (tiles.length) chrome.storage.local.set({ [STORAGE_KEY]: tiles });
+          resolve(tiles);
+        });
       });
     });
   }
 
-  function saveTiles() {
+  async function saveTiles() {
+    // Локальное сохранение остаётся быстрым и работает даже без входа в Chrome Sync.
+    await new Promise(resolve => chrome.storage.local.set({ [STORAGE_KEY]: tiles }, resolve));
+
+    if (!chrome.storage.sync) return;
+    const syncData = {};
+    for (const tile of tiles.slice(0, 500)) {
+      const copy = {
+        id: tile.id,
+        title: tile.title,
+        url: tile.url,
+        customImage: tile.customImage || null
+      };
+
+      if (copy.customImage && copy.customImage.length > SYNC_ITEM_LIMIT) {
+        copy.customImage = await compressImageForSync(copy.customImage);
+      }
+
+      // Не отправляем один слишком большой элемент: остальные плитки продолжат синхронизироваться.
+      const key = SYNC_TILE_PREFIX + tile.id;
+      const serialized = JSON.stringify(copy);
+      if (serialized.length <= SYNC_ITEM_LIMIT) syncData[key] = copy;
+      else {
+        copy.customImage = null;
+        if (JSON.stringify(copy).length <= SYNC_ITEM_LIMIT) syncData[key] = copy;
+      }
+    }
+
     return new Promise(resolve => {
-      chrome.storage.local.set({ [STORAGE_KEY]: tiles }, resolve);
+      chrome.storage.sync.get(null, current => {
+        if (chrome.runtime.lastError) return resolve();
+        const oldKeys = Object.keys(current).filter(key => key.startsWith(SYNC_TILE_PREFIX));
+        const newKeys = Object.keys(syncData);
+        const removedKeys = oldKeys.filter(key => !Object.prototype.hasOwnProperty.call(syncData, key));
+
+        const write = () => chrome.storage.sync.set({
+          ...syncData,
+          [SYNC_READY_KEY]: true
+        }, resolve);
+
+        if (removedKeys.length) chrome.storage.sync.remove(removedKeys, write);
+        else write();
+      });
     });
   }
 
