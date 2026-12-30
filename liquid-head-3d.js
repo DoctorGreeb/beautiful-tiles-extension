@@ -37,7 +37,9 @@ function loadModel() {
       .then(model => {
         // В GLB уже есть 26 настоящих FACS blendshape-морфов.
         // Подгоняем модель один раз, а затем клонируем её для каждой плитки.
-        model.rotation.x = -Math.PI / 2; // В исходной модели лицо смотрит вдоль -Y, вверх — +Z.
+        // GLB уже ориентирован правильно: Y — вверх, лицо смотрит вдоль +Z.
+        // Не вращаем модель: камера находится перед лицом на оси +Z.
+        model.rotation.set(0, 0, 0);
         model.updateMatrixWorld(true);
         const bounds = new THREE.Box3().setFromObject(model);
         const center = bounds.getCenter(new THREE.Vector3());
@@ -115,10 +117,43 @@ function applyTileTexture(model, image) {
         material.color.set(0xffffff);
         material.vertexColors = false;
         material.metalness = 0;
-        material.roughness = 0.92;
+        material.roughness = 0.88;
         material.normalMap = null;
         material.roughnessMap = null;
         material.metalnessMap = null;
+
+        // У исходной модели UV0 — развёртка человеческой кожи.
+        // Для изображения плитки используем отдельную фронтальную проекцию
+        // по координатам самой головы, а не пытаемся растянуть квадрат по UV-островам.
+        material.onBeforeCompile = shader => {
+          shader.vertexShader = shader.vertexShader.replace(
+            '#include <common>',
+            '#include <common>\\nvarying vec2 vTileProjectionUv;\\nvarying float vTileFrontMask;'
+          );
+          shader.vertexShader = shader.vertexShader.replace(
+            '#include <project_vertex>',
+            `// Координаты после morph targets: текстура двигается вместе с лицом и челюстью.
+            vTileProjectionUv = vec2(
+              0.5 + transformed.x / 0.2758,
+              (transformed.y - 1.4701) / 0.2758
+            );
+            vTileFrontMask = smoothstep(-0.035, 0.045, transformed.z);
+            #include <project_vertex>`
+          );
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <common>',
+            '#include <common>\\nvarying vec2 vTileProjectionUv;\\nvarying float vTileFrontMask;'
+          );
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <map_fragment>',
+            `#ifdef USE_MAP
+              vec2 tileUv = clamp(vTileProjectionUv, vec2(0.001), vec2(0.999));
+              vec4 tileColor = texture2D(map, tileUv);
+              diffuseColor.rgb = mix(diffuseColor.rgb, tileColor.rgb, vTileFrontMask);
+            #endif`
+          );
+        };
+        material.customProgramCacheKey = () => 'greeb-tile-front-projection-v2';
         material.needsUpdate = true;
       }
     }
