@@ -1,0 +1,927 @@
+(() => {
+  const STORAGE_KEY = 'beautiful_tiles';
+  const THEME_KEY = 'beautiful_tiles_theme';
+
+  let tiles = [];
+  let editingId = null;
+  let contextTileId = null;
+  let currentCustomImage = null;
+
+  const container = document.getElementById('tilesContainer');
+  const contextMenu = document.getElementById('contextMenu');
+  const modalOverlay = document.getElementById('modalOverlay');
+  const bookmarksModal = document.getElementById('bookmarksModal');
+  const tileForm = document.getElementById('tileForm');
+  const modalTitle = document.getElementById('modalTitle');
+  const tileTitleInput = document.getElementById('tileTitle');
+  const tileUrlInput = document.getElementById('tileUrl');
+  const imagePreview = document.getElementById('imagePreview');
+  const previewWrap = document.getElementById('previewWrap');
+  const ymConnectBtn = document.getElementById('ymConnectBtn');
+  const spotifyDock = document.getElementById('spotifyDock');
+  const spotifyEmbed = document.getElementById('spotifyEmbed');
+  const spotifyLink = document.getElementById('spotifyLink');
+
+  function generateId() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+
+  function getDomain(url) {
+    try { return new URL(url).hostname; } catch { return ''; }
+  }
+
+  function getFaviconUrl(url, size = 128) {
+    const domain = getDomain(url);
+    if (!domain) return '';
+    return 'https://www.google.com/s2/favicons?domain=' + domain + '&sz=' + size;
+  }
+
+  function loadTiles() {
+    return new Promise(resolve => {
+      chrome.storage.local.get(null, result => {
+        tiles = result[STORAGE_KEY] || result['tiles'] || result['beautiful_tiles_v1'] || [];
+        if (!Array.isArray(tiles)) tiles = [];
+        // persist under main key
+        if (tiles.length) chrome.storage.local.set({ [STORAGE_KEY]: tiles });
+        resolve(tiles);
+      });
+    });
+  }
+
+  function saveTiles() {
+    return new Promise(resolve => {
+      chrome.storage.local.set({ [STORAGE_KEY]: tiles }, resolve);
+    });
+  }
+
+  function loadTheme() {
+    chrome.storage.local.get([THEME_KEY], result => {
+      const theme = result[THEME_KEY] || 'dark';
+      document.documentElement.setAttribute('data-theme', theme);
+      document.querySelectorAll('.theme-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.theme === theme);
+      });
+    });
+  }
+
+  function setTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    chrome.storage.local.set({ [THEME_KEY]: theme });
+    document.querySelectorAll('.theme-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.theme === theme);
+    });
+  }
+
+  function renderTiles() {
+    if (!container) return;
+    container.innerHTML = '';
+    tiles.forEach((tile, index) => {
+      const el = document.createElement('div');
+      el.className = 'tile';
+      el.dataset.id = tile.id;
+      el.style.animationDelay = (index * 0.03) + 's';
+      const icon = document.createElement('div');
+      icon.className = 'tile-icon' + (tile.customImage ? ' has-custom' : '');
+      const img = document.createElement('img');
+      img.src = tile.customImage || getFaviconUrl(tile.url);
+      img.alt = tile.title;
+      img.loading = 'lazy';
+      img.onerror = function() {
+        img.src = 'data:image/svg+xml,' + encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect fill="#6366f1" width="100" height="100" rx="20"/><text x="50" y="62" font-size="40" text-anchor="middle" fill="white">' + ((tile.title || '?')[0].toUpperCase()) + '</text></svg>'
+        );
+      };
+      // если favicon долго грузится — всё равно видна плитка-квадрат
+      img.style.background = 'transparent';
+      icon.appendChild(img);
+      const title = document.createElement('div');
+      title.className = 'tile-title';
+      title.textContent = tile.title;
+      el.appendChild(icon);
+      el.appendChild(title);
+      el.addEventListener('click', (e) => { if (e.button === 0) window.location.href = tile.url; });
+      el.addEventListener('contextmenu', (e) => { e.preventDefault(); showContextMenu(e.clientX, e.clientY, tile.id); });
+      container.appendChild(el);
+    });
+    const addTile = document.createElement('div');
+    addTile.className = 'tile tile-add add-tile';
+    addTile.innerHTML = '<div class="tile-icon"></div><div class="tile-title">Добавить</div>';
+    addTile.addEventListener('click', function() { openModal(); });
+    container.appendChild(addTile);
+  }
+
+  function showContextMenu(x, y, tileId) {
+    contextTileId = tileId;
+    contextMenu.style.left = x + 'px';
+    contextMenu.style.top = y + 'px';
+    contextMenu.classList.add('open');
+  }
+  function hideContextMenu() {
+    contextMenu.classList.remove('open');
+    contextTileId = null;
+  }
+
+  contextMenu && contextMenu.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn || !contextTileId) return;
+    const action = btn.dataset.action;
+    const tile = tiles.find(t => t.id === contextTileId);
+    hideContextMenu();
+    if (!tile) return;
+    if (action === 'edit') openModal(tile);
+    if (action === 'change-image') openModal(tile, true);
+    if (action === 'from-bookmarks') openBookmarksModal(tile.id);
+    if (action === 'delete') {
+      tiles = tiles.filter(t => t.id !== tile.id);
+      saveTiles().then(renderTiles);
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    if (contextMenu && !contextMenu.contains(e.target)) hideContextMenu();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { hideContextMenu(); closeModal(); closeBookmarksModal(); }
+  });
+
+  function openModal(tile, focusImage) {
+    editingId = tile ? tile.id : null;
+    currentCustomImage = (tile && tile.customImage) || null;
+    modalTitle.textContent = tile ? 'Редактировать' : 'Добавить плитку';
+    tileTitleInput.value = (tile && tile.title) || '';
+    tileUrlInput.value = (tile && tile.url) || '';
+    if (currentCustomImage) {
+      imagePreview.src = currentCustomImage;
+      previewWrap.hidden = false;
+    } else {
+      previewWrap.hidden = true;
+      imagePreview.src = '';
+    }
+    modalOverlay.classList.add('open');
+    if (focusImage) {
+      const f = document.getElementById('tileImageFile');
+      if (f) f.click();
+    } else setTimeout(() => tileTitleInput.focus(), 50);
+  }
+  function closeModal() {
+    modalOverlay.classList.remove('open');
+    editingId = null;
+    currentCustomImage = null;
+    tileForm.reset();
+    previewWrap.hidden = true;
+  }
+
+  const cancelModal = document.getElementById('cancelModal');
+  if (cancelModal) cancelModal.addEventListener('click', closeModal);
+  if (modalOverlay) modalOverlay.addEventListener('click', (e) => { if (e.target === modalOverlay) closeModal(); });
+
+  const btnFromBookmarks = document.getElementById('btnFromBookmarks');
+  if (btnFromBookmarks) btnFromBookmarks.addEventListener('click', () => openBookmarksModal(editingId));
+
+  const btnAutoFavicon = document.getElementById('btnAutoFavicon');
+  if (btnAutoFavicon) btnAutoFavicon.addEventListener('click', () => {
+    currentCustomImage = null; previewWrap.hidden = true; imagePreview.src = '';
+  });
+
+  const tileImageFile = document.getElementById('tileImageFile');
+  if (tileImageFile) tileImageFile.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      currentCustomImage = reader.result;
+      imagePreview.src = currentCustomImage;
+      previewWrap.hidden = false;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  const clearImage = document.getElementById('clearImage');
+  if (clearImage) clearImage.addEventListener('click', () => {
+    currentCustomImage = null; previewWrap.hidden = true; imagePreview.src = '';
+  });
+
+  if (tileForm) tileForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const title = tileTitleInput.value.trim();
+    let url = tileUrlInput.value.trim();
+    if (!title || !url) return;
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    if (editingId) {
+      const t = tiles.find(x => x.id === editingId);
+      if (t) { t.title = title; t.url = url; t.customImage = currentCustomImage; }
+    } else {
+      tiles.push({ id: generateId(), title: title, url: url, customImage: currentCustomImage });
+    }
+    await saveTiles();
+    renderTiles();
+    closeModal();
+  });
+
+  function openBookmarksModal(forTileId) {
+    bookmarksModal.dataset.forTile = forTileId || '';
+    bookmarksModal.classList.add('open');
+    loadBookmarksList('');
+  }
+  function closeBookmarksModal() {
+    bookmarksModal.classList.remove('open');
+  }
+  const closeBookmarks = document.getElementById('closeBookmarks');
+  if (closeBookmarks) closeBookmarks.addEventListener('click', closeBookmarksModal);
+  if (bookmarksModal) bookmarksModal.addEventListener('click', (e) => { if (e.target === bookmarksModal) closeBookmarksModal(); });
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function(c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+
+  function loadBookmarksList(query) {
+    const list = document.getElementById('bookmarksList');
+    if (!list) return;
+    list.innerHTML = '<div class="bm-loading">Загрузка…</div>';
+    chrome.bookmarks.getTree(function(tree) {
+      const flat = [];
+      function walk(nodes) {
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i];
+          if (n.url) flat.push(n);
+          if (n.children) walk(n.children);
+        }
+      }
+      walk(tree);
+      const q = (query || '').toLowerCase();
+      const filtered = q
+        ? flat.filter(function(b) {
+            return ((b.title || '').toLowerCase().indexOf(q) >= 0) || ((b.url || '').toLowerCase().indexOf(q) >= 0);
+          })
+        : flat;
+      list.innerHTML = '';
+      filtered.slice(0, 200).forEach(function(b) {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'bm-item';
+        item.innerHTML = '<span class="bm-title">' + escapeHtml(b.title || b.url) + '</span><span class="bm-url">' + escapeHtml(b.url) + '</span>';
+        item.addEventListener('click', function() {
+          const forTile = bookmarksModal.dataset.forTile;
+          if (forTile) {
+            const t = tiles.find(function(x) { return x.id === forTile; });
+            if (t) {
+              t.title = b.title || getDomain(b.url);
+              t.url = b.url;
+              t.customImage = null;
+              saveTiles().then(renderTiles);
+            }
+          } else {
+            tileTitleInput.value = b.title || getDomain(b.url);
+            tileUrlInput.value = b.url;
+            currentCustomImage = null;
+            previewWrap.hidden = true;
+          }
+          closeBookmarksModal();
+        });
+        list.appendChild(item);
+      });
+      if (!filtered.length) list.innerHTML = '<div class="bm-loading">Ничего не найдено</div>';
+    });
+  }
+
+  const bookmarkSearch = document.getElementById('bookmarkSearch');
+  if (bookmarkSearch) bookmarkSearch.addEventListener('input', function(e) { loadBookmarksList(e.target.value); });
+
+  // ========== VISUALIZERS ==========
+  const canvasL = document.getElementById('vizBg');
+  let animId = null;
+  let audioCtx = null, analyser = null, freqData = null, timeData = null, mediaStream = null;
+  let bassSmooth = 0, midSmooth = 0, trebleSmooth = 0, beatPulse = 0;
+  let tesseractAngle = 0;
+  let fractalMode = localStorage.getItem('gmt_fractal') || 'mandelbrot';
+  let shapeMode = localStorage.getItem('gmt_shape') || 'tesseract';
+  let shiftHue = 0;
+  let fractalOffscreen = null, fractalOffCtx = null, fractalFrame = 0;
+  let fractalZoom = 1.2, fractalPanX = -0.5, fractalPanY = 0;
+  let fractalTargetX = -0.5, fractalTargetY = 0, fractalRot = 0, fractalZoomTimer = 0;
+  const vizParams = {
+    sens: 1, zoomSpeed: 1, rotSpeed: 1, complexity: 1,
+    trail: 0.22, brightness: 1, pulse: 1, sat: 1, density: 1, zoomSmooth: 0.04
+  };
+  try {
+    const saved = JSON.parse(localStorage.getItem('gmt_params') || '{}');
+    Object.assign(vizParams, saved);
+  } catch (e) {}
+
+  const FRACTAL_POIS = [
+    [-0.75, 0.1], [-0.12, 0.75], [-1.25, 0.02], [0.28, 0.01],
+    [-0.5, 0.56], [-0.8, 0.16], [0.35, -0.07], [-1.4, 0],
+    [-0.1, 0.65], [-0.745, 0.113]
+  ];
+
+  function getVizColors() {
+    const theme = document.documentElement.getAttribute('data-theme');
+    if (theme === 'shift') {
+      shiftHue = (shiftHue + 0.15 + bassSmooth * 0.5) % 360;
+      const h2 = (shiftHue + 50) % 360;
+      return { c1: 'hsl(' + (shiftHue | 0) + ', 85%, 58%)', c2: 'hsl(' + (h2 | 0) + ', 90%, 55%)' };
+    }
+    const style = getComputedStyle(document.documentElement);
+    return {
+      c1: style.getPropertyValue('--viz-color').trim() || '#8b5cf6',
+      c2: style.getPropertyValue('--viz-color2').trim() || '#c084fc'
+    };
+  }
+
+  function themeBgFade() {
+    const theme = document.documentElement.getAttribute('data-theme');
+    if (theme === 'light' || theme === 'ice') return 'rgba(238,242,247,0.28)';
+    return 'rgba(5,5,10,0.22)';
+  }
+
+  function resizeCanvases() {
+    const c = canvasL;
+    if (!c) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = window.innerWidth, h = window.innerHeight;
+    c.width = Math.floor(w * dpr);
+    c.height = Math.floor(h * dpr);
+    c.style.width = w + 'px';
+    c.style.height = h + 'px';
+  }
+
+  function setAudioStatus(state, title) {
+    const dot = document.getElementById('audioStatus');
+    if (dot) {
+      dot.classList.toggle('on', state === 'on' || state === 'beat');
+      dot.classList.toggle('beat', state === 'beat');
+      if (title) dot.title = title;
+    }
+  }
+
+  async function connectStream(stream) {
+    if (audioCtx) { try { await audioCtx.close(); } catch (e) {} }
+    mediaStream = stream;
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') await audioCtx.resume();
+    const source = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 512;
+    analyser.smoothingTimeConstant = 0.55;
+    source.connect(analyser);
+    freqData = new Uint8Array(analyser.frequencyBinCount);
+    timeData = new Uint8Array(analyser.fftSize);
+    return true;
+  }
+
+  async function startTabAudio() {
+    if (analyser && audioCtx && audioCtx.state !== 'closed') {
+      if (audioCtx.state === 'suspended') await audioCtx.resume();
+      setAudioStatus('on', 'Звук активен');
+      return true;
+    }
+    try {
+      setAudioStatus('on', 'Выбери эту вкладку и включи звук…');
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: true, audio: true, preferCurrentTab: true
+      });
+      stream.getVideoTracks().forEach(function(t) { try { t.stop(); } catch (e) {} });
+      if (!stream.getAudioTracks().length) {
+        setAudioStatus('', 'Звук не передан');
+        return false;
+      }
+      await connectStream(stream);
+      setAudioStatus('on', 'Звук подключён');
+      stream.getAudioTracks()[0].addEventListener('ended', function() {
+        analyser = null;
+        setAudioStatus('', 'Захват остановлен');
+      });
+      return true;
+    } catch (e) {
+      console.warn(e);
+      setAudioStatus('', 'Доступ к звуку отклонён');
+      return false;
+    }
+  }
+
+  function readAudio() {
+    if (!analyser || !freqData) {
+      const t = performance.now() / 1000;
+      bassSmooth = 0.25 + Math.sin(t * 2.2) * 0.08;
+      midSmooth = 0.2 + Math.sin(t * 3.1 + 1) * 0.06;
+      trebleSmooth = 0.15 + Math.sin(t * 4.5) * 0.05;
+      beatPulse *= 0.92;
+      return;
+    }
+    analyser.getByteFrequencyData(freqData);
+    analyser.getByteTimeDomainData(timeData);
+    const n = freqData.length;
+    let bass = 0, mid = 0, treble = 0;
+    const b1 = Math.floor(n * 0.08), b2 = Math.floor(n * 0.35);
+    for (let i = 0; i < b1; i++) bass += freqData[i];
+    for (let i = b1; i < b2; i++) mid += freqData[i];
+    for (let i = b2; i < n; i++) treble += freqData[i];
+    bass = (bass / (b1 * 255)) || 0;
+    mid = (mid / ((b2 - b1) * 255)) || 0;
+    treble = (treble / ((n - b2) * 255)) || 0;
+    const s = vizParams.sens;
+    bassSmooth = bassSmooth * 0.7 + Math.min(1, bass * s) * 0.3;
+    midSmooth = midSmooth * 0.7 + Math.min(1, mid * s) * 0.3;
+    trebleSmooth = trebleSmooth * 0.75 + Math.min(1, treble * s) * 0.25;
+    let energy = 0;
+    for (let i = 0; i < timeData.length; i++) {
+      const v = (timeData[i] - 128) / 128;
+      energy += v * v;
+    }
+    energy = Math.sqrt(energy / timeData.length);
+    if (energy > 0.12 + bassSmooth * 0.15) beatPulse = Math.min(1, beatPulse + 0.45);
+    else beatPulse *= 0.88;
+    const dot = document.getElementById('audioStatus');
+    if (dot && analyser) {
+      if (beatPulse > 0.35) dot.classList.add('beat');
+      else dot.classList.remove('beat');
+    }
+  }
+
+  function pickNewZoomTarget() {
+    const p = FRACTAL_POIS[(Math.random() * FRACTAL_POIS.length) | 0];
+    fractalTargetX = p[0] + (Math.random() - 0.5) * 0.08;
+    fractalTargetY = p[1] + (Math.random() - 0.5) * 0.08;
+  }
+
+  function updateFractalCamera() {
+    // Плавный бесконечный зум без скачков по вершинам
+    const beat = bassSmooth * vizParams.sens + beatPulse * vizParams.pulse * 0.5;
+    const zoomSpeed = (0.006 + beat * 0.015) * vizParams.zoomSpeed;
+    fractalZoom *= (1 + zoomSpeed * 0.1);
+
+    // мягкий циклический «отъезд», без смены цели рывком
+    if (fractalZoom > 50000) {
+      fractalZoom = 1.5 + (fractalZoom % 1); // почти непрерывный цикл
+    }
+
+    // медленный дрейф центра (орбита), а не прыжки к POI
+    const t = performance.now() / 1000;
+    const driftAmp = 0.25 + Math.min(0.4, Math.log10(fractalZoom + 1) * 0.05);
+    const targetX = -0.55 + Math.sin(t * 0.07) * driftAmp + Math.sin(t * 0.023) * 0.08;
+    const targetY = 0.0 + Math.cos(t * 0.05) * driftAmp * 0.7 + Math.cos(t * 0.031) * 0.06;
+    const smooth = Math.max(0.008, vizParams.zoomSmooth * 0.5);
+    fractalPanX += (targetX - fractalPanX) * smooth;
+    fractalPanY += (targetY - fractalPanY) * smooth;
+    fractalRot += (0.0015 + midSmooth * 0.006 + beatPulse * 0.004) * vizParams.rotSpeed;
+  }
+
+  function drawMandelbrotFamily(ctx, w, h, type, time) {
+    updateFractalCamera();
+    fractalFrame++;
+    const scale = 0.4 + Math.min(0.25, vizParams.complexity * 0.15);
+    const cw = Math.max(160, Math.min(640, (w * scale) | 0));
+    const ch = Math.max(120, Math.min(480, (h * scale) | 0));
+    const maxIter = Math.floor((30 + Math.min(70, (Math.log10(fractalZoom + 1) * 16) | 0) + ((bassSmooth * 20) | 0)) * vizParams.complexity);
+    if (!fractalOffscreen || fractalOffscreen.width !== cw || fractalOffscreen.height !== ch) {
+      fractalOffscreen = document.createElement('canvas');
+      fractalOffscreen.width = cw;
+      fractalOffscreen.height = ch;
+      fractalOffCtx = fractalOffscreen.getContext('2d', { alpha: true });
+    }
+    const img = fractalOffCtx.createImageData(cw, ch);
+    const data = img.data;
+    const jx = -0.4 + Math.sin(time * 0.11 + fractalRot) * 0.28 + bassSmooth * 0.05;
+    const jy = 0.6 + Math.cos(time * 0.09) * 0.22;
+    const cosR = Math.cos(fractalRot * 0.35);
+    const sinR = Math.sin(fractalRot * 0.35);
+    const aspect = cw / ch;
+    for (let py = 0; py < ch; py++) {
+      for (let px = 0; px < cw; px++) {
+        let u = ((px / cw) - 0.5) * (3.0 / fractalZoom) * aspect;
+        let v = ((py / ch) - 0.5) * (3.0 / fractalZoom);
+        let x0 = u * cosR - v * sinR + fractalPanX;
+        let y0 = u * sinR + v * cosR + fractalPanY;
+        let x = 0, y = 0;
+        if (type === 'julia') { x = x0; y = y0; x0 = jx; y0 = jy; }
+        let iter = 0;
+        while (x * x + y * y <= 4 && iter < maxIter) {
+          let xt;
+          if (type === 'burning') {
+            xt = x * x - y * y + x0;
+            y = Math.abs(2 * x * y) + y0;
+            x = Math.abs(xt);
+          } else {
+            xt = x * x - y * y + x0;
+            y = 2 * x * y + y0;
+            x = xt;
+          }
+          iter++;
+        }
+        const i = (py * cw + px) * 4;
+        if (iter >= maxIter) {
+          data[i] = data[i + 1] = data[i + 2] = 0; data[i + 3] = 0;
+        } else {
+          const t = iter / maxIter;
+          const wave = 0.5 + 0.5 * Math.sin(t * 12 + time * 2 + beatPulse * 3);
+          data[i] = Math.min(255, (30 + t * 200 + wave * 40 + beatPulse * 50) | 0);
+          data[i + 1] = Math.min(255, (20 + t * 90 + midSmooth * 100) | 0);
+          data[i + 2] = Math.min(255, (60 + t * 220 + trebleSmooth * 80) | 0);
+          data[i + 3] = (90 + t * 165) | 0;
+        }
+      }
+    }
+    fractalOffCtx.putImageData(img, 0, 0);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (0.65 + beatPulse * 0.2 * vizParams.pulse) * vizParams.brightness);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(fractalOffscreen, 0, 0, w, h);
+    ctx.restore();
+  }
+
+  function drawSierpinski(ctx, w, h, c1, c2) {
+    updateFractalCamera();
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.55);
+    ctx.rotate(fractalRot * 0.5);
+    const sc = (0.9 + bassSmooth * 0.3) * Math.min(3, 1 + Math.log10(fractalZoom + 1) * 0.15);
+    ctx.scale(sc, sc);
+    const pts = [[0, -h * 0.4], [-w * 0.4, h * 0.35], [w * 0.4, h * 0.35]];
+    let x = 0, y = 0;
+    for (let i = 0; i < Math.floor(8000 * vizParams.density); i++) {
+      const p = pts[(Math.random() * 3) | 0];
+      x = (x + p[0]) * 0.5; y = (y + p[1]) * 0.5;
+      if (i < 30) continue;
+      ctx.globalAlpha = 0.25 + beatPulse * 0.25;
+      ctx.fillStyle = (i & 1) ? c1 : c2;
+      ctx.fillRect(x, y, 1.2, 1.2);
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
+  function drawKoch(ctx, w, h, c1, c2) {
+    updateFractalCamera();
+    function koch(x1, y1, x2, y2, depth) {
+      if (depth === 0) { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); return; }
+      const dx = x2 - x1, dy = y2 - y1;
+      const xA = x1 + dx / 3, yA = y1 + dy / 3;
+      const xB = x1 + 2 * dx / 3, yB = y1 + 2 * dy / 3;
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      const px = mx - dy * 0.288675 * (1 + bassSmooth * 0.25);
+      const py = my + dx * 0.288675 * (1 + bassSmooth * 0.25);
+      koch(x1, y1, xA, yA, depth - 1);
+      koch(xA, yA, px, py, depth - 1);
+      koch(px, py, xB, yB, depth - 1);
+      koch(xB, yB, x2, y2, depth - 1);
+    }
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.55);
+    ctx.rotate(fractalRot * 0.4);
+    const sc = 1 + Math.min(2, Math.log10(fractalZoom + 1) * 0.2) + bassSmooth * 0.2;
+    ctx.scale(sc, sc);
+    ctx.strokeStyle = c1; ctx.globalAlpha = 0.65; ctx.lineWidth = 1;
+    ctx.beginPath(); koch(-w * 0.4, 0, w * 0.4, 0, 4); ctx.stroke();
+    ctx.strokeStyle = c2; ctx.beginPath(); koch(-w * 0.35, -h * 0.15, w * 0.35, h * 0.15, 4); ctx.stroke();
+    ctx.restore(); ctx.globalAlpha = 1;
+  }
+
+  function drawDragon(ctx, w, h, c1) {
+    updateFractalCamera();
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.5);
+    ctx.rotate(fractalRot);
+    const sc = (0.8 + bassSmooth * 0.4) * (1 + Math.min(1.5, Math.log10(fractalZoom + 1) * 0.12));
+    ctx.scale(sc, sc);
+    let x = -w * 0.1, y = 0, a = 0;
+    const step = Math.min(w, h) * 0.007;
+    let seq = [1];
+    for (let i = 0; i < 11; i++) seq = seq.concat([1], seq.map(function(v) { return -v; }).reverse());
+    ctx.strokeStyle = c1; ctx.globalAlpha = 0.6 + beatPulse * 0.25; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    const maxSeg = Math.min(seq.length, 3000);
+    for (let i = 0; i < maxSeg; i++) {
+      x += Math.cos(a) * step; y += Math.sin(a) * step;
+      ctx.lineTo(x, y); a += seq[i] * Math.PI / 2;
+    }
+    ctx.stroke(); ctx.restore(); ctx.globalAlpha = 1;
+  }
+
+  function drawFern(ctx, w, h, c1, c2) {
+    updateFractalCamera();
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.92);
+    ctx.rotate(Math.sin(fractalRot) * 0.3);
+    const sc = (1 + bassSmooth * 0.35) * (1 + Math.min(1.2, Math.log10(fractalZoom + 1) * 0.1));
+    ctx.scale(sc, sc);
+    let x = 0, y = 0;
+    for (let i = 0; i < Math.floor(9000 * vizParams.density); i++) {
+      const r = Math.random();
+      let nx, ny;
+      if (r < 0.01) { nx = 0; ny = 0.16 * y; }
+      else if (r < 0.86) { nx = 0.85 * x + 0.04 * y; ny = -0.04 * x + 0.85 * y + 1.6; }
+      else if (r < 0.93) { nx = 0.2 * x - 0.26 * y; ny = 0.23 * x + 0.22 * y + 1.6; }
+      else { nx = -0.15 * x + 0.28 * y; ny = 0.26 * x + 0.24 * y + 0.44; }
+      x = nx; y = ny;
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = (i & 2) ? c1 : c2;
+      ctx.fillRect(x * w * 0.09, -y * h * 0.09, 1.2, 1.2);
+    }
+    ctx.restore(); ctx.globalAlpha = 1;
+  }
+
+  function drawFractalBranch(ctx, x, y, angle, len, depth, maxDepth, color1, color2) {
+    if (depth > maxDepth || len < 2) return;
+    const x2 = x + Math.cos(angle) * len;
+    const y2 = y + Math.sin(angle) * len;
+    const t = depth / maxDepth;
+    ctx.strokeStyle = t < 0.5 ? color1 : color2;
+    ctx.globalAlpha = 0.35 + (1 - t) * 0.4 + beatPulse * 0.2;
+    ctx.lineWidth = Math.max(0.6, (maxDepth - depth) * 0.7);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x2, y2); ctx.stroke();
+    const spread = 0.45 + midSmooth * 0.5 + Math.sin(performance.now() / 800 + depth) * 0.1;
+    const grow = 0.68 + bassSmooth * 0.12;
+    drawFractalBranch(ctx, x2, y2, angle - spread, len * grow, depth + 1, maxDepth, color1, color2);
+    drawFractalBranch(ctx, x2, y2, angle + spread, len * grow, depth + 1, maxDepth, color1, color2);
+  }
+
+  function projectTesseract(ctx, cx, cy, scale, angle, color) {
+    const verts = [];
+    for (let i = 0; i < 16; i++) {
+      verts.push([(i & 1) ? 1 : -1, (i & 2) ? 1 : -1, (i & 4) ? 1 : -1, (i & 8) ? 1 : -1]);
+    }
+    const edges = [];
+    for (let i = 0; i < 16; i++) {
+      for (let j = i + 1; j < 16; j++) {
+        let diff = 0;
+        for (let k = 0; k < 4; k++) if (verts[i][k] !== verts[j][k]) diff++;
+        if (diff === 1) edges.push([i, j]);
+      }
+    }
+    const a = angle, b = angle * 0.7, c = angle * 1.3;
+    const projected = verts.map(function(v) {
+      let x = v[0], y = v[1], z = v[2], ww = v[3];
+      let x1 = x * Math.cos(a) - ww * Math.sin(a);
+      let w1 = x * Math.sin(a) + ww * Math.cos(a);
+      let y1 = y * Math.cos(b) - z * Math.sin(b);
+      let z1 = y * Math.sin(b) + z * Math.cos(b);
+      let x2 = x1 * Math.cos(c) - z1 * Math.sin(c);
+      let z2 = x1 * Math.sin(c) + z1 * Math.cos(c);
+      const persp4 = 2.2 / (3.2 - w1);
+      const persp3 = 2.5 / (3.5 - z2 * 0.4);
+      return [cx + x2 * persp4 * scale * persp3, cy + y1 * persp4 * scale * persp3];
+    });
+    ctx.strokeStyle = color; ctx.lineWidth = 1.2; ctx.globalAlpha = 0.55 + beatPulse * 0.35;
+    ctx.beginPath();
+    for (let e = 0; e < edges.length; e++) {
+      const i = edges[e][0], j = edges[e][1];
+      ctx.moveTo(projected[i][0], projected[i][1]);
+      ctx.lineTo(projected[j][0], projected[j][1]);
+    }
+    ctx.stroke(); ctx.globalAlpha = 1;
+  }
+
+  function drawVisualizer(canvas) {
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    const trail = vizParams.trail;
+    const theme = document.documentElement.getAttribute('data-theme');
+    if (theme === 'light' || theme === 'ice') {
+      ctx.fillStyle = 'rgba(238,242,247,' + trail + ')';
+    } else {
+      ctx.fillStyle = 'rgba(5,5,10,' + trail + ')';
+    }
+    ctx.fillRect(0, 0, w, h);
+    const colors = getVizColors();
+    const c1 = colors.c1, c2 = colors.c2;
+    const time = performance.now() / 1000;
+    const pulse = 1 + beatPulse * 0.35 + bassSmooth * 0.25;
+
+    if (fractalMode === 'mandelbrot') drawMandelbrotFamily(ctx, w, h, 'mandelbrot', time);
+    else if (fractalMode === 'julia') drawMandelbrotFamily(ctx, w, h, 'julia', time);
+    else if (fractalMode === 'burning') drawMandelbrotFamily(ctx, w, h, 'burning', time);
+    else if (fractalMode === 'sierpinski') drawSierpinski(ctx, w, h, c1, c2);
+    else if (fractalMode === 'koch') drawKoch(ctx, w, h, c1, c2);
+    else if (fractalMode === 'dragon') drawDragon(ctx, w, h, c1);
+    else if (fractalMode === 'fern') drawFern(ctx, w, h, c1, c2);
+    else if (fractalMode === 'tree') {
+      updateFractalCamera();
+      const baseLen = Math.min(w, h) * (0.16 + bassSmooth * 0.12) * pulse;
+      const maxDepth = 5 + (midSmooth > 0.4 ? 1 : 0);
+      ctx.save();
+      ctx.translate(w * 0.5, h * 0.95);
+      ctx.rotate(Math.sin(fractalRot) * 0.25);
+      const tsc = 1 + Math.min(1.5, Math.log10(fractalZoom + 1) * 0.12);
+      ctx.scale(tsc, tsc);
+      drawFractalBranch(ctx, 0, 0, -Math.PI / 2, baseLen, 0, maxDepth, c1, c2);
+      drawFractalBranch(ctx, -w * 0.25, -h * 0.05, -Math.PI / 2 - 0.4, baseLen * 0.7, 0, maxDepth - 1, c2, c1);
+      drawFractalBranch(ctx, w * 0.25, -h * 0.05, -Math.PI / 2 + 0.4, baseLen * 0.7, 0, maxDepth - 1, c2, c1);
+      ctx.restore();
+    } else if (fractalMode === 'spiral') {
+      updateFractalCamera();
+      ctx.strokeStyle = c1; ctx.globalAlpha = 0.5; ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let i = 0; i < 360; i++) {
+        const a = i * 0.15 + time * (1.5 + bassSmooth) + fractalRot;
+        const r = i * 0.35 * pulse * (1 + Math.min(1, Math.log10(fractalZoom + 1) * 0.08));
+        const x = w * 0.5 + Math.cos(a) * r;
+        const y = h * 0.5 + Math.sin(a) * r * 0.7;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke(); ctx.globalAlpha = 1;
+    }
+
+    tesseractAngle += 0.008 + bassSmooth * 0.015 + beatPulse * 0.02;
+    const tessScale = Math.min(w, h) * (0.14 + midSmooth * 0.08) * pulse;
+
+    if (shapeMode === 'tesseract') {
+      projectTesseract(ctx, w * 0.5, h * 0.42, tessScale, tesseractAngle, c1);
+    } else if (shapeMode === 'cube') {
+      const s = tessScale * 0.8, a = tesseractAngle;
+      const verts = [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];
+      const edges = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+      const proj = verts.map(function(v) {
+        let x = v[0], y = v[1], z = v[2];
+        let y1 = y * Math.cos(a * 0.7) - z * Math.sin(a * 0.7);
+        let z1 = y * Math.sin(a * 0.7) + z * Math.cos(a * 0.7);
+        let x1 = x * Math.cos(a) - z1 * Math.sin(a);
+        z1 = x * Math.sin(a) + z1 * Math.cos(a);
+        const p = 2.2 / (3 - z1 * 0.5);
+        return [w * 0.5 + x1 * s * p, h * 0.42 + y1 * s * p];
+      });
+      ctx.strokeStyle = c2; ctx.globalAlpha = 0.6 + beatPulse * 0.3; ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      edges.forEach(function(e) { ctx.moveTo(proj[e[0]][0], proj[e[0]][1]); ctx.lineTo(proj[e[1]][0], proj[e[1]][1]); });
+      ctx.stroke(); ctx.globalAlpha = 1;
+    } else if (shapeMode === 'sphere') {
+      ctx.strokeStyle = c1; ctx.globalAlpha = 0.45 + midSmooth * 0.3; ctx.lineWidth = 1;
+      for (let lat = -3; lat <= 3; lat++) {
+        ctx.beginPath();
+        for (let i = 0; i <= 48; i++) {
+          const lon = (i / 48) * Math.PI * 2 + tesseractAngle;
+          const la = (lat / 3) * (Math.PI / 2) * 0.85;
+          const r = tessScale;
+          const x = w * 0.5 + Math.cos(la) * Math.cos(lon) * r;
+          const y = h * 0.42 + Math.sin(la) * r * 0.9;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    } else if (shapeMode === 'pentachoron' || shapeMode === '16cell' || shapeMode === '24cell') {
+      projectTesseract(ctx, w * 0.5, h * 0.42, tessScale, tesseractAngle, c1);
+    }
+  }
+
+  function animateViz() {
+    readAudio();
+    drawVisualizer(canvasL);
+    animId = requestAnimationFrame(animateViz);
+  }
+
+  function startVisualizers() {
+    resizeCanvases();
+    if (animId) cancelAnimationFrame(animId);
+    animateViz();
+  }
+  window.addEventListener('resize', resizeCanvases);
+
+  // ========== SPOTIFY ==========
+  function showSpotifyDock() {
+    if (!spotifyDock) return;
+    spotifyDock.classList.add('visible');
+    if (ymConnectBtn) ymConnectBtn.classList.add('active');
+    chrome.storage.local.set({ spotify_dock: true });
+  }
+  function hideSpotifyDock() {
+    if (!spotifyDock) return;
+    spotifyDock.classList.remove('visible');
+    if (ymConnectBtn) ymConnectBtn.classList.remove('active');
+    chrome.storage.local.set({ spotify_dock: false });
+  }
+  function toSpotifyEmbed(url) {
+    url = (url || '').trim();
+    if (!url) return null;
+    const m = url.match(/open\.spotify\.com\/(track|playlist|album|episode|artist)\/([a-zA-Z0-9]+)/);
+    if (m) return 'https://open.spotify.com/embed/' + m[1] + '/' + m[2] + '?utm_source=generator&theme=0';
+    const u = url.match(/spotify:(track|playlist|album|episode|artist):([a-zA-Z0-9]+)/);
+    if (u) return 'https://open.spotify.com/embed/' + u[1] + '/' + u[2] + '?utm_source=generator&theme=0';
+    return null;
+  }
+
+  if (ymConnectBtn) ymConnectBtn.addEventListener('click', async function() {
+    showSpotifyDock();
+    await startTabAudio();
+  });
+
+  const spotifyHideBtn = document.getElementById('spotifyHideBtn');
+  if (spotifyHideBtn) spotifyHideBtn.addEventListener('click', hideSpotifyDock);
+  const spotifySyncBtn = document.getElementById('spotifySyncBtn');
+  if (spotifySyncBtn) spotifySyncBtn.addEventListener('click', function() { startTabAudio(); });
+  const spotifyLoginBtn = document.getElementById('spotifyLoginBtn');
+  if (spotifyLoginBtn) spotifyLoginBtn.addEventListener('click', function() {
+    chrome.tabs.create({ url: 'https://accounts.spotify.com/login?continue=https%3A%2F%2Fopen.spotify.com%2F', active: true });
+  });
+  const spotifyLoadBtn = document.getElementById('spotifyLoadBtn');
+  if (spotifyLoadBtn) spotifyLoadBtn.addEventListener('click', function() {
+    const emb = toSpotifyEmbed(spotifyLink && spotifyLink.value);
+    if (emb && spotifyEmbed) {
+      spotifyEmbed.src = emb;
+      chrome.storage.local.set({ spotify_embed: emb });
+    }
+  });
+  if (spotifyLink) spotifyLink.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && spotifyLoadBtn) spotifyLoadBtn.click();
+  });
+
+  chrome.storage.local.get(['spotify_embed'], function(res) {
+    if (res.spotify_embed && spotifyEmbed) spotifyEmbed.src = res.spotify_embed;
+    showSpotifyDock();
+  });
+
+  const oldPanel = document.getElementById('ymPanel');
+  if (oldPanel) oldPanel.style.display = 'none';
+
+  // Flyouts
+  const themeFlyout = document.getElementById('themeFlyout');
+  const vizFlyout = document.getElementById('vizFlyout');
+  const themeToggle = document.getElementById('themeToggle');
+  const vizToggle = document.getElementById('vizToggle');
+  if (themeToggle) themeToggle.addEventListener('click', function(e) {
+    e.stopPropagation();
+    const open = themeFlyout && !themeFlyout.hidden;
+    if (vizFlyout) vizFlyout.hidden = true;
+    if (themeFlyout) themeFlyout.hidden = open;
+  });
+  if (vizToggle) vizToggle.addEventListener('click', function(e) {
+    e.stopPropagation();
+    const open = vizFlyout && !vizFlyout.hidden;
+    if (themeFlyout) themeFlyout.hidden = true;
+    if (vizFlyout) vizFlyout.hidden = open;
+  });
+  document.addEventListener('click', function() {
+    if (themeFlyout) themeFlyout.hidden = true;
+    if (vizFlyout) vizFlyout.hidden = true;
+  });
+  if (themeFlyout) themeFlyout.addEventListener('click', function(e) {
+    e.stopPropagation();
+    const btn = e.target.closest('.theme-btn');
+    if (btn) { setTheme(btn.dataset.theme); themeFlyout.hidden = true; }
+  });
+  if (vizFlyout) vizFlyout.addEventListener('click', function(e) {
+    e.stopPropagation();
+    const btn = e.target.closest('.viz-opt');
+    if (!btn) return;
+    if (btn.dataset.fractal) {
+      fractalMode = btn.dataset.fractal;
+      localStorage.setItem('gmt_fractal', fractalMode);
+      fractalZoom = 1.2;
+      pickNewZoomTarget();
+      vizFlyout.querySelectorAll('[data-fractal]').forEach(function(b) {
+        b.classList.toggle('active', b.dataset.fractal === fractalMode);
+      });
+    }
+    if (btn.dataset.shape) {
+      shapeMode = btn.dataset.shape;
+      localStorage.setItem('gmt_shape', shapeMode);
+      vizFlyout.querySelectorAll('[data-shape]').forEach(function(b) {
+        b.classList.toggle('active', b.dataset.shape === shapeMode);
+      });
+    }
+  });
+
+  document.querySelectorAll('[data-fractal]').forEach(function(b) {
+    b.classList.toggle('active', b.dataset.fractal === fractalMode);
+  });
+  document.querySelectorAll('[data-shape]').forEach(function(b) {
+    b.classList.toggle('active', b.dataset.shape === shapeMode);
+  });
+
+
+  // Viz param sliders
+  function refreshSliderLabels() {
+    document.querySelectorAll('#vizSliders [data-param]').forEach(function(input) {
+      const key = input.dataset.param;
+      input.value = vizParams[key];
+      const lab = document.querySelector('#vizSliders .val[data-for="' + key + '"]');
+      if (lab) lab.textContent = Number(input.value).toFixed(2);
+    });
+  }
+  refreshSliderLabels();
+  const vizSliders = document.getElementById('vizSliders');
+  if (vizSliders) {
+    vizSliders.addEventListener('input', function(e) {
+      const input = e.target;
+      if (!input.dataset.param) return;
+      const key = input.dataset.param;
+      vizParams[key] = parseFloat(input.value);
+      localStorage.setItem('gmt_params', JSON.stringify(vizParams));
+      const lab = document.querySelector('#vizSliders .val[data-for="' + key + '"]');
+      if (lab) lab.textContent = Number(input.value).toFixed(2);
+    });
+    // don't close flyout when dragging
+    vizSliders.addEventListener('click', function(e) { e.stopPropagation(); });
+    vizSliders.addEventListener('pointerdown', function(e) { e.stopPropagation(); });
+  }
+
+  async function init() {
+    loadTheme();
+    await loadTiles();
+    renderTiles();
+    startVisualizers();
+  }
+  init();
+})();

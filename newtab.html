@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Новая вкладка</title>
+  <link rel="stylesheet" href="newtab.css">
+</head>
+<body>
+  <!-- Fullscreen visualizer background -->
+  <canvas id="vizBg" class="viz-bg"></canvas>
+
+  <div class="layout">
+    <!-- Center content -->
+    <div class="center">
+      <header class="header">
+        <div class="header-left">
+          <h1 class="logo">Greeb Music Tiles</h1>
+        </div>
+        <div class="header-right">
+          <button class="ym-connect-btn" id="ymConnectBtn" title="Показать плеер Spotify внизу">
+            <span class="ym-icon">♪</span>
+            <span class="ym-text">Музыка</span>
+            <span class="audio-dot" id="audioStatus" title="Захват звука"></span>
+          </button>
+          <div class="theme-wrap">
+            <button class="icon-btn" id="themeToggle" title="Темы">🎨</button>
+            <div class="flyout" id="themeFlyout" hidden>
+              <div class="flyout-title">Тема</div>
+              <button class="theme-btn active" data-theme="dark">Тёмная</button>
+              <button class="theme-btn" data-theme="light">Светлая</button>
+              <button class="theme-btn" data-theme="midnight">Полночь</button>
+              <button class="theme-btn" data-theme="aurora">Аврора</button>
+              <button class="theme-btn" data-theme="warm">Тёплая</button>
+              <button class="theme-btn" data-theme="contrast">Контраст</button>
+              <button class="theme-btn" data-theme="neon">Неон</button>
+              <button class="theme-btn" data-theme="ice">Лёд</button>
+              <button class="theme-btn" data-theme="blood">Кровь</button>
+              <button class="theme-btn" data-theme="shift">Хамелеон</button>
+            </div>
+          </div>
+          <div class="theme-wrap">
+            <button class="icon-btn" id="vizToggle" title="Фигуры и фракталы">✦</button>
+            <div class="flyout" id="vizFlyout" hidden>
+              <div class="flyout-title">Фракталы</div>
+              <button class="viz-opt active" data-fractal="mandelbrot">Мандельброт</button>
+              <button class="viz-opt" data-fractal="julia">Жюлиа</button>
+              <button class="viz-opt" data-fractal="burning">Burning Ship</button>
+              <button class="viz-opt" data-fractal="sierpinski">Серпинский</button>
+              <button class="viz-opt" data-fractal="koch">Кох</button>
+              <button class="viz-opt" data-fractal="dragon">Дракон Хартера</button>
+              <button class="viz-opt" data-fractal="fern">Папоротник Барнсли</button>
+              <button class="viz-opt" data-fractal="tree">Дерево</button>
+              <button class="viz-opt" data-fractal="spiral">Спираль</button>
+              <div class="flyout-title">Фигуры 4D / 3D</div>
+              <button class="viz-opt active" data-shape="tesseract">Тессеракт</button>
+              <button class="viz-opt" data-shape="pentachoron">Пентахорон 5-cell</button>
+              <button class="viz-opt" data-shape="16cell">16-ячейка</button>
+              <button class="viz-opt" data-shape="24cell">24-ячейка</button>
+              <button class="viz-opt" data-shape="cube">Куб 3D</button>
+              <button class="viz-opt" data-shape="sphere">Сфера</button>
+              <button class="viz-opt" data-shape="none">Без фигур</button>
+              <div class="flyout-title">Регулировки</div>
+              <div class="flyout-sliders" id="vizSliders">
+                <label>Чувств. музыки <span class="val" data-for="sens"></span>
+                  <input type="range" min="0.3" max="2.5" step="0.05" data-param="sens" value="1">
+                </label>
+                <label>Скорость зума <span class="val" data-for="zoomSpeed"></span>
+                  <input type="range" min="0.2" max="3" step="0.05" data-param="zoomSpeed" value="1">
+                </label>
+                <label>Вращение <span class="val" data-for="rotSpeed"></span>
+                  <input type="range" min="0" max="3" step="0.05" data-param="rotSpeed" value="1">
+                </label>
+                <label>Сложность <span class="val" data-for="complexity"></span>
+                  <input type="range" min="0.4" max="2" step="0.05" data-param="complexity" value="1">
+                </label>
+                <label>Шлейф / blur <span class="val" data-for="trail"></span>
+                  <input type="range" min="0.05" max="0.5" step="0.01" data-param="trail" value="0.22">
+                </label>
+                <label>Яркость <span class="val" data-for="brightness"></span>
+                  <input type="range" min="0.4" max="1.5" step="0.05" data-param="brightness" value="1">
+                </label>
+                <label>Пульс бита <span class="val" data-for="pulse"></span>
+                  <input type="range" min="0" max="2" step="0.05" data-param="pulse" value="1">
+                </label>
+                <label>Насыщенность <span class="val" data-for="sat"></span>
+                  <input type="range" min="0.3" max="2" step="0.05" data-param="sat" value="1">
+                </label>
+                <label>Плотность точек <span class="val" data-for="density"></span>
+                  <input type="range" min="0.3" max="2" step="0.05" data-param="density" value="1">
+                </label>
+                <label>Сглаживание зума <span class="val" data-for="zoomSmooth"></span>
+                  <input type="range" min="0.01" max="0.15" step="0.005" data-param="zoomSmooth" value="0.04">
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="tiles-container" id="tilesContainer">
+        <!-- tiles -->
+      </main>
+    </div>
+
+    <!-- Right: Yandex Music window panel -->
+    <aside class="ym-panel" id="ymPanel">
+      <div class="ym-panel-header">
+        <div class="ym-panel-title">
+          <span class="ym-panel-dot"></span>
+          Яндекс.Музыка
+        </div>
+        <div class="ym-panel-actions">
+          <button class="ym-panel-btn" id="ymReload" title="Обновить">↻</button>
+          <button class="ym-panel-btn" id="ymOpenTab" title="Открыть в новой вкладке">↗</button>
+          <button class="ym-panel-btn" id="ymClosePanel" title="Закрыть">✕</button>
+        </div>
+      </div>
+      <div class="ym-panel-body">
+        <iframe
+          id="ymFrame"
+          src="about:blank"
+          title="Яндекс.Музыка"
+          allow="autoplay; encrypted-media; fullscreen"
+          referrerpolicy="no-referrer-when-downgrade"
+        ></iframe>
+        <div class="ym-fallback" id="ymFallback" hidden>
+          <div class="ym-fallback-icon">♪</div>
+          <h3>Не удалось встроить страницу</h3>
+          <p>Яндекс.Музыка блокирует отображение внутри других страниц (защита от встраивания).</p>
+          <button class="btn-primary" id="ymFallbackOpen">Открыть Яндекс.Музыку</button>
+          <p class="ym-fallback-hint">После открытия можно управлять музыкой из панели внизу</p>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Spotify dock under tiles -->
+  <div class="spotify-dock visible" id="spotifyDock">
+    <div class="spotify-dock-inner">
+      <div class="spotify-embed-wrap">
+        <iframe
+          id="spotifyEmbed"
+          style="border-radius:0"
+          src="https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M?utm_source=generator&theme=0"
+          width="100%"
+          height="152"
+          frameBorder="0"
+          allowfullscreen=""
+          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+          loading="lazy"
+        ></iframe>
+      </div>
+      <div class="spotify-dock-tools">
+        <button type="button" id="spotifySyncBtn" class="btn-spotify-login">Синхрон. звук</button>
+        <button type="button" id="spotifyLoginBtn" class="btn-spotify-login" style="background:#333;color:#fff">Войти</button>
+        <input type="text" id="spotifyLink" placeholder="Ссылка на трек / альбом / плейлист Spotify…">
+        <button type="button" id="spotifyLoadBtn" class="btn-primary">Загрузить</button>
+        <button type="button" id="spotifyHideBtn" class="btn-secondary" title="Скрыть">✕</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Context Menu -->
+  <div class="context-menu" id="contextMenu">
+    <button data-action="edit">✏️ Редактировать</button>
+    <button data-action="change-image">🖼 Сменить картинку</button>
+    <button data-action="from-bookmarks">📑 Из закладок Chrome</button>
+    <div class="menu-divider"></div>
+    <button data-action="delete" class="danger">🗑 Удалить</button>
+  </div>
+
+  <!-- Modal: Add / Edit -->
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal">
+      <h2 id="modalTitle">Добавить плитку</h2>
+      <form id="tileForm">
+        <div class="form-group">
+          <label>Название</label>
+          <input type="text" id="tileTitle" placeholder="Например: YouTube" required>
+        </div>
+        <div class="form-group">
+          <label>Ссылка</label>
+          <input type="url" id="tileUrl" placeholder="https://..." required>
+          <button type="button" class="btn-secondary" id="btnFromBookmarks" style="margin-top: 8px; width: 100%;">
+            📑 Выбрать из закладок Chrome
+          </button>
+        </div>
+        <div class="form-group">
+          <label>Картинка (необязательно)</label>
+          <div class="image-options">
+            <button type="button" class="btn-secondary" id="btnAutoFavicon">Авто с сайта</button>
+            <label class="btn-secondary file-label">
+              Загрузить свою
+              <input type="file" id="tileImageFile" accept="image/*" hidden>
+            </label>
+          </div>
+          <div class="preview-wrap" id="previewWrap" hidden>
+            <img id="imagePreview" alt="preview">
+            <button type="button" class="btn-clear" id="clearImage">✕</button>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" id="cancelModal">Отмена</button>
+          <button type="submit" class="btn-primary" id="saveTile">Сохранить</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Choose from bookmarks -->
+  <div class="modal-overlay" id="bookmarksModal">
+    <div class="modal modal-wide">
+      <h2>Выбрать из закладок</h2>
+      <input type="search" id="bookmarkSearch" placeholder="Поиск закладок...">
+      <div class="bookmarks-list" id="bookmarksList"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="closeBookmarks">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="newtab.js"></script>
+</body>
+</html>

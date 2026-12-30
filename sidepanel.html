@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Музыка</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      background: #0f1115;
+      color: #e8eaed;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .wrap {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+    .top {
+      padding: 12px 14px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .top h1 {
+      font-size: 0.95rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #1DB954;
+      box-shadow: 0 0 8px #1DB954;
+    }
+    .tabs {
+      display: flex;
+      gap: 6px;
+    }
+    .tab {
+      flex: 1;
+      padding: 8px;
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 8px;
+      background: transparent;
+      color: #9aa0a6;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .tab.active {
+      background: rgba(29,185,84,0.15);
+      border-color: #1DB954;
+      color: #1DB954;
+    }
+    .search-row {
+      display: flex;
+      gap: 6px;
+    }
+    .search-row input {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.1);
+      background: #1a1d24;
+      color: #e8eaed;
+      font-size: 0.85rem;
+      outline: none;
+    }
+    .search-row input:focus {
+      border-color: #1DB954;
+    }
+    .search-row button {
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: none;
+      background: #1DB954;
+      color: #000;
+      font-weight: 600;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    .body {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+    }
+    iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      display: block;
+      background: #000;
+    }
+    .hint {
+      padding: 8px 14px;
+      font-size: 0.75rem;
+      color: #6b7280;
+      border-top: 1px solid rgba(255,255,255,0.06);
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div class="top-row">
+        <h1><span class="dot"></span> Музыка</h1>
+      </div>
+      <div class="tabs">
+        <button class="tab active" data-src="spotify">Spotify</button>
+        <button class="tab" data-src="soundcloud">SoundCloud</button>
+      </div>
+      <div class="search-row">
+        <input type="text" id="linkInput" placeholder="Вставь ссылку Spotify / SoundCloud…">
+        <button id="loadBtn">▶</button>
+      </div>
+    </div>
+    <div class="body">
+      <iframe
+        id="player"
+        allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+        loading="eager"
+        src="https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M?utm_source=generator&theme=0"
+      ></iframe>
+    </div>
+    <div class="hint">
+      Spotify и SoundCloud официально разрешают встраивание. Вставь ссылку на трек/плейлист.
+    </div>
+  </div>
+  <script>
+    const player = document.getElementById('player');
+    const input = document.getElementById('linkInput');
+    const DEFAULT_SPOTIFY = 'https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M?utm_source=generator&theme=0';
+    // Popular chart playlist embed
+    const DEFAULT_SOUNDCLOUD = 'https://w.soundcloud.com/player/?url=https%3A//api.soundcloud.com/playlists/1211739181&color=%231DB954&auto_play=false&hide_related=false&show_comments=true&show_user=true&show_reposts=false&show_teaser=true&visual=true';
+
+    let mode = 'spotify';
+
+    document.querySelectorAll('.tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        mode = tab.dataset.src;
+        if (mode === 'spotify') {
+          player.src = DEFAULT_SPOTIFY;
+          input.placeholder = 'Ссылка Spotify (трек / альбом / плейлист)…';
+        } else {
+          player.src = DEFAULT_SOUNDCLOUD;
+          input.placeholder = 'Ссылка SoundCloud…';
+        }
+      });
+    });
+
+    function toEmbed(url) {
+      url = (url || '').trim();
+      if (!url) return null;
+
+      // Spotify
+      // open.spotify.com/track/ID, /playlist/ID, /album/ID, /episode/ID
+      const sp = url.match(/open\.spotify\.com\/(track|playlist|album|episode|artist)\/([a-zA-Z0-9]+)/);
+      if (sp) {
+        return `https://open.spotify.com/embed/${sp[1]}/${sp[2]}?utm_source=generator&theme=0`;
+      }
+      // spotify:track:ID
+      const spUri = url.match(/spotify:(track|playlist|album|episode|artist):([a-zA-Z0-9]+)/);
+      if (spUri) {
+        return `https://open.spotify.com/embed/${spUri[1]}/${spUri[2]}?utm_source=generator&theme=0`;
+      }
+
+      // SoundCloud – use widget with the page url
+      if (url.includes('soundcloud.com')) {
+        return `https://w.soundcloud.com/player/?url=${encodeURIComponent(url)}&color=%231DB954&auto_play=false&hide_related=false&show_comments=true&show_user=true&show_reposts=false&show_teaser=true&visual=true`;
+      }
+
+      return null;
+    }
+
+    document.getElementById('loadBtn').addEventListener('click', () => {
+      const embed = toEmbed(input.value);
+      if (embed) {
+        player.src = embed;
+      } else if (input.value.trim()) {
+        alert('Не понял ссылку. Вставь обычную ссылку Spotify или SoundCloud.');
+      }
+    });
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('loadBtn').click();
+    });
+  </script>
+</body>
+</html>

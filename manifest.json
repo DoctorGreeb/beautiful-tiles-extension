@@ -1,0 +1,76 @@
+{
+  "manifest_version": 3,
+  "name": "Greeb Music Tiles",
+  "version": "1.9.2",
+  "description": "Greeb Music Tiles — плитки, Spotify и визуализация",
+  "chrome_url_overrides": {
+    "newtab": "newtab.html"
+  },
+  "permissions": [
+    "bookmarks",
+    "browsingData",
+    "declarativeNetRequest",
+    "favicon",
+    "scripting",
+    "sidePanel",
+    "storage",
+    "tabCapture",
+    "tabs"
+  ],
+  "host_permissions": [
+    "*://*.soundcloud.com/*",
+    "*://*.spotify.com/*",
+    "*://*.yandex.com/*",
+    "*://*.yandex.net/*",
+    "*://*.yandex.ru/*",
+    "*://*.yastatic.net/*",
+    "*://api.soundcloud.com/*",
+    "*://music.yandex.by/*",
+    "*://music.yandex.com/*",
+    "*://music.yandex.kz/*",
+    "*://music.yandex.ru/*",
+    "*://music.yandex.ua/*",
+    "*://open.spotify.com/*",
+    "*://w.soundcloud.com/*"
+  ],
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "ym_frame_bypass",
+        "enabled": true,
+        "path": "rules.json"
+      }
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://music.yandex.ru/*",
+        "*://music.yandex.com/*"
+      ],
+      "js": [
+        "ym-content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Яндекс.Музыка / Tiles",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}
