@@ -519,7 +519,7 @@
       const date = prompt('Новая дата события (ГГГГ-ММ-ДД):', currentDate);
       if (!date) return;
       const parsedDate = new Date(date + 'T00:00:00');
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || Number.isNaN(parsedDate.getTime())) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parsedDate.getTime())) {
         alert('Укажи дату в формате ГГГГ-ММ-ДД.');
         return;
       }
@@ -661,7 +661,7 @@
       const date = prompt('Дата события (ГГГГ-ММ-ДД):', new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));
       if (!date) return;
       const parsedDate = new Date(date + 'T00:00:00');
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || Number.isNaN(parsedDate.getTime()) || parsedDate <= new Date()) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parsedDate.getTime()) || parsedDate <= new Date()) {
         alert('Укажи будущую дату в формате ГГГГ-ММ-ДД.');
         return;
       }
@@ -988,6 +988,12 @@
     el.classList.add('loading');
     main.textContent = 'Загрузка…'; sub.textContent = widget.location;
     try {
+      // Старые виджеты сохраняли координаты под подписью «Моё местоположение».
+      // При первом обновлении подменяем её реальным названием ближайшего города.
+      if (widget.location === 'Моё местоположение' && Number.isFinite(widget.latitude) && Number.isFinite(widget.longitude)) {
+        widget.location = await reverseGeocodeWeather(widget.latitude, widget.longitude);
+        saveWidgets();
+      }
       let latitude = widget.latitude, longitude = widget.longitude;
       if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
         const geoResponse = await fetch('https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(widget.location) + '&count=1&language=ru&format=json');
