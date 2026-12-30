@@ -324,7 +324,7 @@
   const canvasL = document.getElementById('vizBg');
   let animId = null;
   let audioCtx = null, analyser = null, freqData = null, timeData = null, mediaStream = null;
-  let bassSmooth = 0, midSmooth = 0, trebleSmooth = 0, beatPulse = 0;
+  let bassSmooth = 0, midSmooth = 0, trebleSmooth = 0, beatPulse = 0, bassPrevious = 0;
   let tesseractAngle = 0;
   let fractalMode = localStorage.getItem('gmt_fractal') || 'mandelbrot';
   let shapeMode = localStorage.getItem('gmt_shape') || 'tesseract';
@@ -463,8 +463,14 @@
       energy += v * v;
     }
     energy = Math.sqrt(energy / timeData.length);
-    if (energy > 0.12 + bassSmooth * 0.15) beatPulse = Math.min(1, beatPulse + 0.45);
-    else beatPulse *= 0.88;
+    const bassRise = bass - bassPrevious;
+    bassPrevious = bass;
+    // Trigger on either a strong waveform transient or a clear bass onset.
+    if (energy > 0.09 + bassSmooth * 0.12 || (bass > 0.08 && bassRise > 0.018)) {
+      beatPulse = Math.min(1, beatPulse + 0.55);
+    } else {
+      beatPulse *= 0.86;
+    }
     const dot = document.getElementById('audioStatus');
     if (dot && analyser) {
       if (beatPulse > 0.35) dot.classList.add('beat');
@@ -506,13 +512,14 @@
   }
 
   function applyProceduralZoom(ctx, anchorX, anchorY) {
-    const zoom = 1 + Math.log10(fractalZoom + 1) * 0.12;
+    // Keep the selected fractal feature pinned to the same screen position.
+    const zoom = Math.pow(fractalZoom, 0.12);
+    ctx.translate(anchorX, anchorY);
     ctx.scale(zoom, zoom);
     ctx.translate(-anchorX, -anchorY);
   }
 
   function drawMandelbrotFamily(ctx, w, h, type, time) {
-    updateFractalCamera(type);
     fractalFrame++;
     const scale = 0.4 + Math.min(0.25, vizParams.complexity * 0.15);
     const cw = Math.max(160, Math.min(640, (w * scale) | 0));
@@ -575,7 +582,6 @@
   }
 
   function drawSierpinski(ctx, w, h, c1, c2) {
-    updateFractalCamera();
     ctx.save();
     ctx.translate(w * 0.5, h * 0.55);
     ctx.rotate(fractalRot * 0.5);
@@ -597,7 +603,6 @@
   }
 
   function drawKoch(ctx, w, h, c1, c2) {
-    updateFractalCamera();
     function koch(x1, y1, x2, y2, depth) {
       if (depth === 0) { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); return; }
       const dx = x2 - x1, dy = y2 - y1;
@@ -616,28 +621,29 @@
     ctx.rotate(fractalRot * 0.4);
     const sc = 1 + Math.min(2, Math.log10(fractalZoom + 1) * 0.2) + bassSmooth * 0.2;
     ctx.scale(sc, sc);
-    applyProceduralZoom(ctx, 0, -h * 0.08);
+    applyProceduralZoom(ctx, 0, w * 0.4 * 0.288675);
     ctx.strokeStyle = c1; ctx.globalAlpha = 0.65; ctx.lineWidth = 1;
-    ctx.beginPath(); koch(-w * 0.4, 0, w * 0.4, 0, 4); ctx.stroke();
-    ctx.strokeStyle = c2; ctx.beginPath(); koch(-w * 0.35, -h * 0.15, w * 0.35, h * 0.15, 4); ctx.stroke();
+    const kochDepth = Math.min(7, 4 + Math.floor(Math.log10(fractalZoom + 1) * 0.55));
+    ctx.beginPath(); koch(-w * 0.4, 0, w * 0.4, 0, kochDepth); ctx.stroke();
+    ctx.strokeStyle = c2; ctx.beginPath(); koch(-w * 0.35, -h * 0.15, w * 0.35, h * 0.15, kochDepth); ctx.stroke();
     ctx.restore(); ctx.globalAlpha = 1;
   }
 
   function drawDragon(ctx, w, h, c1) {
-    updateFractalCamera();
     ctx.save();
     ctx.translate(w * 0.5, h * 0.5);
     ctx.rotate(fractalRot);
     const sc = (0.8 + bassSmooth * 0.4) * (1 + Math.min(1.5, Math.log10(fractalZoom + 1) * 0.12));
     ctx.scale(sc, sc);
-    applyProceduralZoom(ctx, -w * 0.1, 0);
+    applyProceduralZoom(ctx, 0, 0);
     let x = -w * 0.1, y = 0, a = 0;
     const step = Math.min(w, h) * 0.007;
     let seq = [1];
-    for (let i = 0; i < 11; i++) seq = seq.concat([1], seq.map(function(v) { return -v; }).reverse());
+    const dragonDepth = Math.min(14, 11 + Math.floor(Math.log10(fractalZoom + 1) * 0.45));
+    for (let i = 0; i < dragonDepth; i++) seq = seq.concat([1], seq.map(function(v) { return -v; }).reverse());
     ctx.strokeStyle = c1; ctx.globalAlpha = 0.6 + beatPulse * 0.25; ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.moveTo(x, y);
-    const maxSeg = Math.min(seq.length, 3000);
+    const maxSeg = Math.min(seq.length, 12000);
     for (let i = 0; i < maxSeg; i++) {
       x += Math.cos(a) * step; y += Math.sin(a) * step;
       ctx.lineTo(x, y); a += seq[i] * Math.PI / 2;
@@ -646,13 +652,12 @@
   }
 
   function drawFern(ctx, w, h, c1, c2) {
-    updateFractalCamera();
     ctx.save();
     ctx.translate(w * 0.5, h * 0.92);
     ctx.rotate(Math.sin(fractalRot) * 0.3);
     const sc = (1 + bassSmooth * 0.35) * (1 + Math.min(1.2, Math.log10(fractalZoom + 1) * 0.1));
     ctx.scale(sc, sc);
-    applyProceduralZoom(ctx, 0, 0);
+    applyProceduralZoom(ctx, 0, -h * 0.4);
     let x = 0, y = 0;
     for (let i = 0; i < Math.floor(9000 * vizParams.density); i++) {
       const r = Math.random();
@@ -737,6 +742,16 @@
     const time = performance.now() / 1000;
     const pulse = 1 + beatPulse * 0.35 + bassSmooth * 0.25;
 
+    // Shared camera update and audible pulse: every fractal responds, not just the tree.
+    updateFractalCamera(fractalMode);
+    const bassKick = Math.min(1, bassSmooth * vizParams.sens);
+    const hitKick = Math.min(1, beatPulse * vizParams.pulse);
+    const beatScale = 1 + bassKick * 0.018 + hitKick * 0.075;
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.5);
+    ctx.scale(beatScale, beatScale);
+    ctx.translate(-w * 0.5, -h * 0.5);
+
     if (fractalMode === 'mandelbrot') drawMandelbrotFamily(ctx, w, h, 'mandelbrot', time);
     else if (fractalMode === 'julia') drawMandelbrotFamily(ctx, w, h, 'julia', time);
     else if (fractalMode === 'burning') drawMandelbrotFamily(ctx, w, h, 'burning', time);
@@ -745,8 +760,7 @@
     else if (fractalMode === 'dragon') drawDragon(ctx, w, h, c1);
     else if (fractalMode === 'fern') drawFern(ctx, w, h, c1, c2);
     else if (fractalMode === 'tree') {
-      updateFractalCamera();
-      const baseLen = Math.min(w, h) * (0.16 + bassSmooth * 0.12) * pulse;
+        const baseLen = Math.min(w, h) * (0.16 + bassSmooth * 0.12) * pulse;
       const maxDepth = 5 + (midSmooth > 0.4 ? 1 : 0);
       ctx.save();
       ctx.translate(w * 0.5, h * 0.95);
@@ -759,8 +773,7 @@
       drawFractalBranch(ctx, w * 0.25, -h * 0.05, -Math.PI / 2 + 0.4, baseLen * 0.7, 0, maxDepth - 1, c2, c1);
       ctx.restore();
     } else if (fractalMode === 'spiral') {
-      updateFractalCamera();
-      ctx.save();
+        ctx.save();
       ctx.translate(w * 0.5, h * 0.5);
       applyProceduralZoom(ctx, 0, 0);
       ctx.strokeStyle = c1; ctx.globalAlpha = 0.5; ctx.lineWidth = 1.5;
@@ -774,6 +787,7 @@
       }
       ctx.stroke(); ctx.restore(); ctx.globalAlpha = 1;
     }
+    ctx.restore();
 
     tesseractAngle += 0.008 + bassSmooth * 0.015 + beatPulse * 0.02;
     const tessScale = Math.min(w, h) * (0.14 + midSmooth * 0.08) * pulse;
