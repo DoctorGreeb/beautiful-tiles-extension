@@ -1299,15 +1299,4 @@ html[data-theme] #themeFlyout .theme-btn:hover {
 .spotify-dock-icon { font-size: 1.05rem; }
 .spotify-embed-host, .spotify-embed-host iframe {
   display: block; width: 100% !important; height: 352px !important; border: 0; border-radius: 0;
-}
-.spotify-now-playing {
-  display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 5px 14px;
-  background: rgba(10,13,20,.50); border-bottom: 1px solid rgba(255,255,255,.08); overflow: hidden;
-}
-.spotify-now-playing-label { flex: 0 0 auto; color: #1DB954; font: 700 10px/1 system-ui,sans-serif; letter-spacing: .09em; }
-.spotify-now-playing a {
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: #f3f5f7 !important; font: 600 12px/1.3 system-ui,sans-serif; text-decoration: none;
-}
-.spotify-now-playing a:hover { text-decoration: underline; }
-.center { padding-bottom: 450px; }
+}.center { padding-bottom: 450px; }
