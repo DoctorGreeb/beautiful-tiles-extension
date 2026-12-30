@@ -18,6 +18,7 @@
     "tabs"
   ],
   "host_permissions": [
+    "https://raw.githubusercontent.com/*",
     "*://*.soundcloud.com/*",
     "*://*.spotify.com/*",
     "*://api.soundcloud.com/*",
