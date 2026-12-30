@@ -8,6 +8,7 @@
 </head>
 <body>
   <!-- Fullscreen visualizer background -->
+  <canvas id="fogBg" class="fog-bg" aria-hidden="true"></canvas>
   <canvas id="vizBg" class="viz-bg"></canvas>
 
   <div class="layout">
@@ -49,9 +50,8 @@
             <div class="flyout" id="vizFlyout" hidden>
               <div class="effect-heading">
                 <div class="flyout-title">Процедурные эффекты</div>
-                <button type="button" class="auto-effects-toggle" id="autoEffectsToggle" aria-pressed="false">Автосмена</button>
+                <div class="effect-toggles"><button type="button" class="auto-effects-toggle" id="fogToggle" aria-pressed="false">Туман: ВЫКЛ</button><button type="button" class="auto-effects-toggle" id="autoEffectsToggle" aria-pressed="false">Автосмена</button></div>
               </div>
-              <button class="viz-opt effect-opt" data-effect="fog">Стелющийся туман</button>
               <button class="viz-opt effect-opt" data-effect="aurora">Северное сияние</button>
               <button class="viz-opt effect-opt" data-effect="orbitals">Орбитальные гармоники</button>
               <button class="viz-opt effect-opt" data-effect="plasma">Жидкая плазма</button>
