@@ -42,7 +42,14 @@
           <div class="theme-wrap">
             <button class="icon-btn" id="vizToggle" title="Фигуры и фракталы">✦</button>
             <div class="flyout" id="vizFlyout" hidden>
-              <div class="flyout-title">Фракталы</div>
+              <div class="fractal-heading">
+                <div class="flyout-title">Фракталы</div>
+                <div class="dimension-switch" id="fractalDimensionSwitch" role="group" aria-label="Размерность фрактала">
+                  <button type="button" class="dimension-btn active" data-dimension="2d" aria-pressed="true">2D</button>
+                  <button type="button" class="dimension-btn" data-dimension="3d" aria-pressed="false">3D</button>
+                  <button type="button" class="dimension-btn" data-dimension="4d" aria-pressed="false">4D</button>
+                </div>
+              </div>
               <button class="viz-opt" data-fractal="sierpinski">Серпинский</button>
               <button class="viz-opt" data-fractal="koch">Кох</button>
               <button class="viz-opt" data-fractal="dragon">Дракон Хартера</button>
