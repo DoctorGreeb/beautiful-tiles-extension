@@ -2448,11 +2448,25 @@
   function renderEffectTransition(ctx, w, h) {
     if (!effectTransitionActive || !effectTransitionCanvas) return;
     const progress = Math.min(1, (performance.now() - effectTransitionStarted) / AUTO_EFFECT_FADE);
-    // Старая сцена плавно уходит, пока новая уже продолжает жить под ней.
+    // Снимок старой сцены не может продолжить собственную симуляцию,
+    // поэтому во время растворения ему задаётся непрерывное движение:
+    // плавное приближение, лёгкий поворот и дрейф без резких рывков.
+    const elapsed = (performance.now() - effectTransitionStarted) / 1000;
+    const fade = 1 - (progress * progress * (3 - 2 * progress));
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    const driftX = Math.sin(elapsed * 1.7) * w * 0.009;
+    const driftY = Math.cos(elapsed * 1.35) * h * 0.009;
+    const scale = 1 + progress * 0.055 + Math.sin(elapsed * 1.1) * 0.008;
+    const rotation = Math.sin(elapsed * 0.9) * 0.018 + progress * 0.018;
+
     ctx.save();
-    ctx.globalAlpha = 1 - (progress * progress * (3 - 2 * progress));
+    ctx.globalAlpha = fade;
     ctx.globalCompositeOperation = 'source-over';
-    ctx.drawImage(effectTransitionCanvas, 0, 0, w, h);
+    ctx.translate(cx + driftX, cy + driftY);
+    ctx.rotate(rotation);
+    ctx.scale(scale, scale);
+    ctx.drawImage(effectTransitionCanvas, -cx, -cy, w, h);
     ctx.restore();
     if (progress >= 1) {
       effectTransitionActive = false;
