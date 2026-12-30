@@ -172,7 +172,10 @@
       <div class="spotify-dock-tools">
         <button type="button" id="spotifySyncBtn" class="btn-spotify-login">Синхрон. звук</button>
         <button type="button" id="spotifyLoginBtn" class="btn-spotify-login" style="background:#333;color:#fff">Войти</button>
-        <input type="text" id="spotifyLink" placeholder="Ссылка на трек / альбом / плейлист Spotify…">
+        <select id="spotifyPreset" class="spotify-preset" aria-label="Готовые рок-плейлисты">
+          <option value="">🎸 Выбрать рок-плейлист (50)</option>
+        </select>
+        <input type="text" id="spotifyLink" placeholder="Вставить ссылку Spotify…">
         <button type="button" id="spotifyLoadBtn" class="btn-primary">Загрузить</button>
         <button type="button" id="spotifyHideBtn" class="btn-secondary" title="Скрыть">✕</button>
       </div>
