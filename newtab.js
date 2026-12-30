@@ -330,8 +330,9 @@
   let shapeMode = localStorage.getItem('gmt_shape') || 'tesseract';
   let shiftHue = 0;
   let fractalOffscreen = null, fractalOffCtx = null, fractalFrame = 0;
-  let fractalZoom = 1.2, fractalPanX = -0.5, fractalPanY = 0;
-  let fractalTargetX = -0.5, fractalTargetY = 0, fractalRot = 0, fractalZoomTimer = 0;
+  let fractalZoom = 1.2, fractalPanX = -0.743643887037151, fractalPanY = 0.13182590420533;
+  let fractalTargetX = -0.743643887037151, fractalTargetY = 0.13182590420533;
+  let fractalRot = 0, fractalZoomDirection = 1, fractalLastCameraTime = 0;
   const vizParams = {
     sens: 1, zoomSpeed: 1, rotSpeed: 1, complexity: 1,
     trail: 0.22, brightness: 1, pulse: 1, sat: 1, density: 1, zoomSmooth: 0.04
@@ -471,36 +472,48 @@
     }
   }
 
-  function pickNewZoomTarget() {
-    const p = FRACTAL_POIS[(Math.random() * FRACTAL_POIS.length) | 0];
-    fractalTargetX = p[0] + (Math.random() - 0.5) * 0.08;
-    fractalTargetY = p[1] + (Math.random() - 0.5) * 0.08;
-  }
+  // Keep the camera locked to a known detailed point on the Mandelbrot boundary.
+  // A bounded in/out zoom makes the structure evolve continuously instead of zooming
+  // into numerical emptiness and abruptly restarting at the origin.
+  function updateFractalCamera(type) {
+    const now = performance.now();
+    const dt = fractalLastCameraTime
+      ? Math.min(0.05, Math.max(0.001, (now - fractalLastCameraTime) / 1000))
+      : 1 / 60;
+    fractalLastCameraTime = now;
 
-  function updateFractalCamera() {
-    // Плавный бесконечный зум без скачков по вершинам
     const beat = bassSmooth * vizParams.sens + beatPulse * vizParams.pulse * 0.5;
-    const zoomSpeed = (0.006 + beat * 0.015) * vizParams.zoomSpeed;
-    fractalZoom *= (1 + zoomSpeed * 0.1);
+    const zoomRate = (0.20 + beat * 0.28) * Math.max(0.1, vizParams.zoomSpeed);
+    fractalZoom *= Math.exp(fractalZoomDirection * zoomRate * dt);
 
-    // мягкий циклический «отъезд», без смены цели рывком
-    if (fractalZoom > 50000) {
-      fractalZoom = 1.5 + (fractalZoom % 1); // почти непрерывный цикл
+    // Smoothly reverse at both ends; never reset the camera or lose the subject.
+    if (fractalZoom >= 180) {
+      fractalZoom = 180;
+      fractalZoomDirection = -1;
+    } else if (fractalZoom <= 1.2) {
+      fractalZoom = 1.2;
+      fractalZoomDirection = 1;
     }
 
-    // медленный дрейф центра (орбита), а не прыжки к POI
-    const t = performance.now() / 1000;
-    const driftAmp = 0.25 + Math.min(0.4, Math.log10(fractalZoom + 1) * 0.05);
-    const targetX = -0.55 + Math.sin(t * 0.07) * driftAmp + Math.sin(t * 0.023) * 0.08;
-    const targetY = 0.0 + Math.cos(t * 0.05) * driftAmp * 0.7 + Math.cos(t * 0.031) * 0.06;
-    const smooth = Math.max(0.008, vizParams.zoomSmooth * 0.5);
-    fractalPanX += (targetX - fractalPanX) * smooth;
-    fractalPanY += (targetY - fractalPanY) * smooth;
-    fractalRot += (0.0015 + midSmooth * 0.006 + beatPulse * 0.004) * vizParams.rotSpeed;
+    const t = now / 1000;
+    if (type === 'julia') {
+      // Julia sets are centered around the origin, unlike the Mandelbrot boundary.
+      fractalTargetX = Math.sin(t * 0.11) * 0.012;
+      fractalTargetY = Math.cos(t * 0.09) * 0.012;
+    } else {
+      // Seahorse-valley boundary: a rich, recognizable vertex to keep in frame.
+      fractalTargetX = -0.743643887037151 + Math.sin(t * 0.035) * 0.004;
+      fractalTargetY = 0.13182590420533 + Math.cos(t * 0.029) * 0.004;
+    }
+
+    const smooth = Math.min(0.08, Math.max(0.008, vizParams.zoomSmooth * 0.8));
+    fractalPanX += (fractalTargetX - fractalPanX) * smooth;
+    fractalPanY += (fractalTargetY - fractalPanY) * smooth;
+    fractalRot += (0.00045 + midSmooth * 0.0018 + beatPulse * 0.0012) * vizParams.rotSpeed;
   }
 
   function drawMandelbrotFamily(ctx, w, h, type, time) {
-    updateFractalCamera();
+    updateFractalCamera(type);
     fractalFrame++;
     const scale = 0.4 + Math.min(0.25, vizParams.complexity * 0.15);
     const cw = Math.max(160, Math.min(640, (w * scale) | 0));
@@ -900,7 +913,10 @@
       fractalMode = btn.dataset.fractal;
       localStorage.setItem('gmt_fractal', fractalMode);
       fractalZoom = 1.2;
-      pickNewZoomTarget();
+      fractalZoomDirection = 1;
+      fractalLastCameraTime = 0;
+      fractalPanX = fractalMode === 'julia' ? 0 : -0.743643887037151;
+      fractalPanY = fractalMode === 'julia' ? 0 : 0.13182590420533;
       vizFlyout.querySelectorAll('[data-fractal]').forEach(function(b) {
         b.classList.toggle('active', b.dataset.fractal === fractalMode);
       });
