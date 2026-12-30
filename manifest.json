@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Greeb Music Tiles",
-  "version": "1.9.27",
+  "version": "1.9.28",
   "description": "Плитки, Spotify и музыкальная визуализация",
   "chrome_url_overrides": {
     "newtab": "newtab.html"
