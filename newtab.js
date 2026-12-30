@@ -55,6 +55,11 @@
   const SYNC_TILE_PREFIX = 'gmt_tile_';
   const SYNC_READY_KEY = 'gmt_tiles_sync_initialized';
   const SYNC_ITEM_LIMIT = 7000;
+  const SYNC_TOTAL_BUDGET = 90 * 1024;
+
+  function syncByteLength(value) {
+    return new TextEncoder().encode(value).length;
+  }
 
   // Уменьшаем пользовательскую картинку, чтобы она помещалась в лимит
   // одного элемента chrome.storage.sync (около 8 КБ).
@@ -127,17 +132,22 @@
         customImage: tile.customImage || null
       };
 
-      if (copy.customImage && copy.customImage.length > SYNC_ITEM_LIMIT) {
+      if (copy.customImage && syncByteLength(copy.customImage) > SYNC_ITEM_LIMIT) {
         copy.customImage = await compressImageForSync(copy.customImage);
       }
 
-      // Не отправляем один слишком большой элемент: остальные плитки продолжат синхронизироваться.
+      // Оставляем запас до общего лимита Chrome Sync (100 КБ).
       const key = SYNC_TILE_PREFIX + tile.id;
-      const serialized = JSON.stringify(copy);
-      if (serialized.length <= SYNC_ITEM_LIMIT) syncData[key] = copy;
-      else {
+      let serialized = JSON.stringify(copy);
+      if (syncByteLength(serialized) > SYNC_ITEM_LIMIT) {
         copy.customImage = null;
-        if (JSON.stringify(copy).length <= SYNC_ITEM_LIMIT) syncData[key] = copy;
+        serialized = JSON.stringify(copy);
+      }
+      const itemBytes = syncByteLength(key) + syncByteLength(serialized);
+      const usedBytes = Object.keys(syncData).reduce((total, existingKey) =>
+        total + syncByteLength(existingKey) + syncByteLength(JSON.stringify(syncData[existingKey])), 0);
+      if (syncByteLength(serialized) <= SYNC_ITEM_LIMIT && usedBytes + itemBytes <= SYNC_TOTAL_BUDGET) {
+        syncData[key] = copy;
       }
     }
 
