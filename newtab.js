@@ -1781,7 +1781,7 @@
 
   // Отдельный режим процедурных эффектов. Все формы строятся математически
   // каждый кадр, без заранее подготовленных изображений.
-  const ALLOWED_EFFECTS = ['fractals','aurora','orbitals','plasma','attractor','interference','magnetic'];
+  const ALLOWED_EFFECTS = ['fractals','aurora','orbitals','plasma','attractor','interference','magnetic','mobius','gyroid','knot','voronoi','coral','hyperflower'];
   let effectMode = ALLOWED_EFFECTS.includes(localStorage.getItem('gmt_effect'))
     ? localStorage.getItem('gmt_effect') : 'fractals';
 
@@ -1945,6 +1945,168 @@
         ctx.shadowColor = index ? c1 : c2;
         ctx.fill();
       });
+    } else if (effectMode === 'mobius') {
+      // Мёбиусова лента: поверхность с полуповоротом, развёрнутая в светящиеся петли.
+      const loops = 5 + Math.round(4 * vizParams.complexity);
+      const base = Math.min(w, h) * 0.19 * (1 + kick * 0.18);
+      for (let band = 0; band < loops; band++) {
+        const phase = band * Math.PI * 2 / loops + time * 0.24 + kick * 0.7;
+        ctx.beginPath();
+        for (let i = 0; i <= 1500; i++) {
+          const u = i / 1500 * Math.PI * 2;
+          const v = Math.sin(u * 0.5 + phase) * (0.25 + 0.12 * Math.sin(time + band)) * (1 + kick * 0.8);
+          const twist = u * 0.5 + phase;
+          const radial = base * (1 + v * Math.cos(twist));
+          const depth = base * v * Math.sin(twist);
+          const x = cx + Math.cos(u + phase * 0.18) * radial + Math.sin(time * 0.7 + band) * depth * 0.45;
+          const y = cy + Math.sin(u + phase * 0.18) * radial * 0.62 + depth;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = band % 2 ? c1 : c2;
+        ctx.globalAlpha = 0.16 + 0.12 * band / loops + kick * 0.2;
+        ctx.lineWidth = Math.max(1, h * 0.0012 + kick * 2);
+        ctx.shadowColor = band % 2 ? c1 : c2;
+        ctx.shadowBlur = 12 + treble * 18 + kick * 22;
+        ctx.stroke();
+      }
+    } else if (effectMode === 'gyroid') {
+      // Гироид: сечение трёхмерной минимальной поверхности, текущее во времени.
+      const step = Math.max(5, Math.floor(Math.min(w, h) / 135));
+      const scale = Math.min(w, h) * (0.0045 + kick * 0.0008);
+      for (let y = 0; y < h; y += step) {
+        for (let x = 0; x < w; x += step) {
+          const X = (x - cx) / scale;
+          const Y = (y - cy) / scale;
+          const Z = time * 1.35 + kick * 2.2;
+          const field = Math.sin(X) * Math.cos(Y) +
+            Math.sin(Y) * Math.cos(Z) +
+            Math.sin(Z) * Math.cos(X);
+          const ridge = Math.max(0, 1 - Math.abs(field) / (0.22 + mid * 0.12 + kick * 0.3));
+          if (ridge > 0.025) {
+            ctx.globalAlpha = Math.min(0.8, ridge * (0.28 + treble * 0.5 + kick * 0.65));
+            ctx.fillStyle = ((Math.floor(X / 3) + Math.floor(Y / 3)) & 1) ? c1 : c2;
+            ctx.fillRect(x, y, step * (0.55 + ridge * 0.8), step * (0.55 + ridge * 0.8));
+          }
+        }
+      }
+    } else if (effectMode === 'knot') {
+      // Торический узел: самопересекающаяся пространственная кривая с живой проекцией.
+      const p = 2 + Math.floor(vizParams.complexity * 2);
+      const q = 3 + Math.floor(vizParams.complexity * 3);
+      const radius = Math.min(w, h) * 0.22 * (1 + bass * 0.1 + kick * 0.2);
+      const strands = 9;
+      for (let strand = 0; strand < strands; strand++) {
+        const offset = strand / strands * Math.PI * 2;
+        ctx.beginPath();
+        for (let i = 0; i <= 1800; i++) {
+          const t = i / 1800 * Math.PI * 2;
+          const tube = radius * (0.42 + 0.12 * Math.cos(q * t + offset + time * 0.6));
+          const angle = p * t + offset + time * 0.16;
+          const x3 = (radius + tube * Math.cos(q * t + offset)) * Math.cos(angle);
+          const y3 = (radius + tube * Math.cos(q * t + offset)) * Math.sin(angle);
+          const z3 = tube * Math.sin(q * t + offset + time * 0.55);
+          const rot = time * 0.22 + kick * 0.8;
+          const px = cx + (x3 * Math.cos(rot) - z3 * Math.sin(rot)) * 1.25;
+          const py = cy + y3 * 0.78 + (x3 * Math.sin(rot) + z3 * Math.cos(rot)) * 0.62;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.strokeStyle = strand % 2 ? c1 : c2;
+        ctx.globalAlpha = 0.12 + strand / strands * 0.16 + kick * 0.16;
+        ctx.lineWidth = Math.max(1, h * 0.001 + kick * 1.5);
+        ctx.shadowColor = strand % 2 ? c1 : c2;
+        ctx.shadowBlur = 14 + kick * 25;
+        ctx.stroke();
+      }
+    } else if (effectMode === 'voronoi') {
+      // Живая диаграмма Вороного: сотни ячеек деформируются волной и музыкальным ударом.
+      const cols = Math.max(7, Math.round(13 * density));
+      const rows = Math.max(5, Math.round(9 * density));
+      const sites = [];
+      for (let gy = 0; gy < rows; gy++) {
+        for (let gx = 0; gx < cols; gx++) {
+          const seed = gx * 127.1 + gy * 311.7;
+          const wobble = 0.18 + kick * 0.22;
+          sites.push({
+            x: (gx + 0.5 + Math.sin(time * 0.7 + seed) * wobble) * w / cols,
+            y: (gy + 0.5 + Math.cos(time * 0.63 + seed * 0.7) * wobble) * h / rows
+          });
+        }
+      }
+      const cell = Math.max(5, Math.floor(Math.min(w / cols, h / rows) / 4));
+      for (let y = 0; y < h; y += cell) {
+        for (let x = 0; x < w; x += cell) {
+          let nearest = Infinity, second = Infinity, index = 0;
+          for (let n = 0; n < sites.length; n++) {
+            const dx = x - sites[n].x, dy = y - sites[n].y;
+            const d = dx * dx + dy * dy;
+            if (d < nearest) { second = nearest; nearest = d; index = n; }
+            else if (d < second) second = d;
+          }
+          const edge = Math.max(0, 1 - (Math.sqrt(second) - Math.sqrt(nearest)) / (cell * (1.4 + kick)));
+          if (edge > 0.08) {
+            ctx.globalAlpha = Math.min(0.65, 0.12 + edge * 0.28 + kick * 0.3);
+            ctx.fillStyle = index % 2 ? c1 : c2;
+            ctx.fillRect(x, y, cell * (0.7 + edge), cell * (0.7 + edge));
+          }
+        }
+      }
+    } else if (effectMode === 'coral') {
+      // Фрактальный коралл: ветви растут, закручиваются и отталкиваются импульсами.
+      const branches = 34 + Math.round(22 * vizParams.complexity);
+      const maxDepth = 5 + Math.round(2 * density);
+      for (let b = 0; b < branches; b++) {
+        const root = b / branches * Math.PI * 2 + time * 0.08;
+        let x = cx, y = cy;
+        let angle = root;
+        let length = Math.min(w, h) * (0.018 + bass * 0.008 + kick * 0.012);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        for (let depth = 0; depth < maxDepth; depth++) {
+          const bend = Math.sin(time * 0.8 + b * 1.7 + depth) * 0.18 + kick * Math.sin(root * 5 + depth) * 0.38;
+          angle += bend;
+          x += Math.cos(angle) * length;
+          y += Math.sin(angle) * length;
+          ctx.lineTo(x, y);
+          length *= 0.76;
+        }
+        ctx.strokeStyle = b % 2 ? c1 : c2;
+        ctx.globalAlpha = 0.16 + kick * 0.22;
+        ctx.lineWidth = Math.max(1, (maxDepth - 1) * 0.65 - b / branches * 2);
+        ctx.shadowColor = b % 2 ? c1 : c2;
+        ctx.shadowBlur = 10 + kick * 20;
+        ctx.stroke();
+      }
+    } else if (effectMode === 'hyperflower') {
+      // Гиперцветок: суперформула Гопалая превращает лепестки в многослойную топологию.
+      const petals = 5 + Math.round(vizParams.complexity * 7);
+      const rings = 8;
+      const base = Math.min(w, h) * 0.19;
+      for (let ring = 0; ring < rings; ring++) {
+        const m = 3 + (ring % 5) + Math.round(mid * 2);
+        const n1 = 0.28 + ring * 0.09 + kick * 0.12;
+        const n2 = 1.1 + treble * 0.8;
+        const n3 = 1.2 + bass * 0.9 + kick * 0.7;
+        const phase = time * (0.12 + ring * 0.018) + ring * 0.45;
+        ctx.beginPath();
+        for (let i = 0; i <= 1600; i++) {
+          const a = i / 1600 * Math.PI * 2;
+          const c = Math.pow(Math.abs(Math.cos(m * a / 4 + phase)), 2 / n2);
+          const sn = Math.pow(Math.abs(Math.sin(m * a / 4 + phase)), 2 / n3);
+          const r = base * (0.32 + ring * 0.105) * Math.pow(c + sn, -1 / n1);
+          const twist = a + phase * 0.22;
+          const x = cx + Math.cos(twist) * r * (1 + kick * 0.1);
+          const y = cy + Math.sin(twist) * r * (0.72 + kick * 0.16);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.strokeStyle = ring % 2 ? c1 : c2;
+        ctx.globalAlpha = 0.12 + ring / rings * 0.18 + kick * 0.14;
+        ctx.lineWidth = Math.max(1, h * 0.0011 + kick * 1.2);
+        ctx.shadowColor = ring % 2 ? c1 : c2;
+        ctx.shadowBlur = 12 + treble * 16 + kick * 20;
+        ctx.stroke();
+      }
+    }
     }
     ctx.restore();
   }
