@@ -2360,6 +2360,16 @@
   let effectTransitionCanvas = null;
   let effectTransitionStarted = 0;
   let effectTransitionActive = false;
+  let effectTransitionScene = null;
+
+  // Храним параметры предыдущей сцены отдельно: во время перехода она
+  // продолжает отрисовываться на собственном canvas, а не превращается в стоп-кадр.
+  const TRANSITION_STATE_KEYS = [
+    'effectMode', 'fractalMode', 'fractalDimension', 'shapeMode',
+    'fractalFrame', 'fractalZoom', 'fractalZoomDirection', 'fractalPanX',
+    'fractalPanY', 'fractalTargetX', 'fractalTargetY', 'fractalRot',
+    'fractalLastCameraTime', 'tesseractAngle', 'shiftHue'
+  ];
 
   function captureEffectTransition() {
     const source = document.getElementById('vizBg');
@@ -2367,11 +2377,87 @@
     if (!effectTransitionCanvas) effectTransitionCanvas = document.createElement('canvas');
     effectTransitionCanvas.width = source.width;
     effectTransitionCanvas.height = source.height;
-    const snapshot = effectTransitionCanvas.getContext('2d');
-    snapshot.clearRect(0, 0, source.width, source.height);
-    snapshot.drawImage(source, 0, 0);
+
+    effectTransitionScene = {};
+    TRANSITION_STATE_KEYS.forEach(key => { effectTransitionScene[key] = window[key]; });
+    // Переменные сцены объявлены внутри замыкания, поэтому сохраняем их явно.
+    effectTransitionScene = {
+      effectMode, fractalMode, fractalDimension, shapeMode, fractalFrame,
+      fractalZoom, fractalZoomDirection, fractalPanX, fractalPanY,
+      fractalTargetX, fractalTargetY, fractalRot, fractalLastCameraTime,
+      tesseractAngle, shiftHue,
+      dimensionCanvas: document.createElement('canvas'),
+      fractalOffscreen: null,
+      fractalOffCtx: null
+    };
+    effectTransitionScene.dimensionCanvas.width = source.width;
+    effectTransitionScene.dimensionCanvas.height = source.height;
+    effectTransitionScene.dimensionCtx = effectTransitionScene.dimensionCanvas.getContext('2d');
     effectTransitionStarted = performance.now();
     effectTransitionActive = true;
+  }
+
+  function renderPreviousEffectFrame() {
+    if (!effectTransitionScene || !effectTransitionCanvas) return;
+    const liveState = {
+      effectMode, fractalMode, fractalDimension, shapeMode, fractalFrame,
+      fractalZoom, fractalZoomDirection, fractalPanX, fractalPanY,
+      fractalTargetX, fractalTargetY, fractalRot, fractalLastCameraTime,
+      tesseractAngle, shiftHue, dimensionCanvas, dimensionCtx,
+      fractalOffscreen, fractalOffCtx
+    };
+    Object.assign({
+      get effectMode() { return effectMode; }
+    }, {});
+    effectMode = effectTransitionScene.effectMode;
+    fractalMode = effectTransitionScene.fractalMode;
+    fractalDimension = effectTransitionScene.fractalDimension;
+    shapeMode = effectTransitionScene.shapeMode;
+    fractalFrame = effectTransitionScene.fractalFrame;
+    fractalZoom = effectTransitionScene.fractalZoom;
+    fractalZoomDirection = effectTransitionScene.fractalZoomDirection;
+    fractalPanX = effectTransitionScene.fractalPanX;
+    fractalPanY = effectTransitionScene.fractalPanY;
+    fractalTargetX = effectTransitionScene.fractalTargetX;
+    fractalTargetY = effectTransitionScene.fractalTargetY;
+    fractalRot = effectTransitionScene.fractalRot;
+    fractalLastCameraTime = effectTransitionScene.fractalLastCameraTime;
+    tesseractAngle = effectTransitionScene.tesseractAngle;
+    shiftHue = effectTransitionScene.shiftHue;
+    dimensionCanvas = effectTransitionScene.dimensionCanvas;
+    dimensionCtx = effectTransitionScene.dimensionCtx;
+    fractalOffscreen = effectTransitionScene.fractalOffscreen;
+    fractalOffCtx = effectTransitionScene.fractalOffCtx;
+
+    drawVisualizer(effectTransitionCanvas, true);
+
+    Object.assign(effectTransitionScene, {
+      effectMode, fractalMode, fractalDimension, shapeMode, fractalFrame,
+      fractalZoom, fractalZoomDirection, fractalPanX, fractalPanY,
+      fractalTargetX, fractalTargetY, fractalRot, fractalLastCameraTime,
+      tesseractAngle, shiftHue, dimensionCanvas, dimensionCtx,
+      fractalOffscreen, fractalOffCtx
+    });
+    Object.assign(liveState, {});
+    effectMode = liveState.effectMode;
+    fractalMode = liveState.fractalMode;
+    fractalDimension = liveState.fractalDimension;
+    shapeMode = liveState.shapeMode;
+    fractalFrame = liveState.fractalFrame;
+    fractalZoom = liveState.fractalZoom;
+    fractalZoomDirection = liveState.fractalZoomDirection;
+    fractalPanX = liveState.fractalPanX;
+    fractalPanY = liveState.fractalPanY;
+    fractalTargetX = liveState.fractalTargetX;
+    fractalTargetY = liveState.fractalTargetY;
+    fractalRot = liveState.fractalRot;
+    fractalLastCameraTime = liveState.fractalLastCameraTime;
+    tesseractAngle = liveState.tesseractAngle;
+    shiftHue = liveState.shiftHue;
+    dimensionCanvas = liveState.dimensionCanvas;
+    dimensionCtx = liveState.dimensionCtx;
+    fractalOffscreen = liveState.fractalOffscreen;
+    fractalOffCtx = liveState.fractalOffCtx;
   }
 
   function buildAutoEffectPlaylist() {
@@ -3247,7 +3333,7 @@
     ctx.restore();
   }
 
-  function drawVisualizer(canvas) {
+  function drawVisualizer(canvas, skipEffectTransition = false) {
     if (!canvas) return;
     const outputCtx = canvas.getContext('2d');
     let ctx = outputCtx;
