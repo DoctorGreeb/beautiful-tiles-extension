@@ -1300,3 +1300,31 @@ html[data-theme] #themeFlyout .theme-btn:hover {
 .spotify-embed-host, .spotify-embed-host iframe {
   display: block; width: 100% !important; height: 352px !important; border: 0; border-radius: 0;
 }.center { padding-bottom: 450px; }
+
+
+/* Резервное копирование плиток */
+.backup-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.backup-btn {
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-secondary);
+  color: var(--text);
+  font: 600 .78rem system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: var(--transition);
+}
+.backup-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+@media (max-width: 760px) {
+  .header { flex-wrap: wrap; }
+  .header-right { gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
+  .backup-btn { padding: 7px 9px; }
+}
