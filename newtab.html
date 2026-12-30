@@ -18,6 +18,11 @@
           <h1 class="logo">Greeb Music Tiles</h1>
         </div>
         <div class="header-right">
+          <div class="backup-controls">
+            <button type="button" class="backup-btn" id="exportBackupBtn">Экспорт</button>
+            <button type="button" class="backup-btn" id="importBackupBtn">Импорт</button>
+            <input type="file" id="importBackupFile" accept=".json,application/json" hidden>
+          </div>
           <button class="spotify-dock-btn" id="spotifyDockBtn" title="Показать плеер Spotify">
             <span class="spotify-dock-icon">♫</span>
             <span class="spotify-dock-label">Spotify</span>
