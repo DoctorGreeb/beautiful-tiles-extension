@@ -497,8 +497,10 @@
     const bass = Math.min(1, bassSmooth * vizParams.sens);
     const kick = Math.min(1, beatPulse * vizParams.pulse);
     const zoomRate = (0.32 + bass * 0.28 + kick * 0.45) * Math.max(0.1, vizParams.zoomSpeed);
+    // Квадратные фракталы получают более широкий диапазон: 1x → 60x → 1x.
+    const zoomLimit = (type === 'pythagoras' || type === 'carpet' || type === 'square_spiral') ? 60 : 30;
     fractalZoom *= Math.exp(fractalZoomDirection * zoomRate * dt);
-    if (fractalZoom >= 30) { fractalZoom = 30; fractalZoomDirection = -1; }
+    if (fractalZoom >= zoomLimit) { fractalZoom = zoomLimit; fractalZoomDirection = -1; }
     else if (fractalZoom <= 1) { fractalZoom = 1; fractalZoomDirection = 1; }
 
     const t = now / 1000;
@@ -742,9 +744,14 @@
   function drawPythagorasTree(ctx, w, h, c1, c2, time) {
     const beat = Math.min(1, bassSmooth * vizParams.sens + beatPulse * vizParams.pulse);
     ctx.save();
-    ctx.translate(w * 0.5, h * 0.86);
+    // Центрируем всё дерево относительно экрана, а не прижимаем корень к нижнему краю.
+    ctx.translate(w * 0.5, h * 0.5);
     ctx.rotate(fractalRot * 1.15);
-    const scale = Math.min(w, h) * (0.19 + beat * 0.025) * Math.pow(fractalZoom, 0.035);
+    const zoom = Math.pow(fractalZoom, 0.32);
+    ctx.scale(zoom, zoom);
+    // Корень расположен ниже центра, чтобы крона и ветви занимали центральную область.
+    ctx.translate(0, h * 0.22);
+    const scale = Math.min(w, h) * (0.19 + beat * 0.025);
     ctx.scale(scale, -scale);
 
     function branch(x, y, size, angle, depth) {
@@ -779,7 +786,9 @@
     ctx.save();
     ctx.translate(w * 0.5, h * 0.5);
     ctx.rotate(fractalRot * -0.9);
-    ctx.scale(1 + beat * 0.045, 1 + beat * 0.045);
+    const zoom = Math.pow(fractalZoom, 0.32);
+    const beatScale = 1 + beat * 0.045;
+    ctx.scale(zoom * beatScale, zoom * beatScale);
 
     function carpet(x, y, side, depth, phase) {
       if (depth <= 0 || side < 2) return;
@@ -815,7 +824,9 @@
     ctx.save();
     ctx.translate(w * 0.5, h * 0.5);
     ctx.rotate(fractalRot * 1.35);
-    ctx.scale(1 + beat * 0.06, 1 + beat * 0.06);
+    const zoom = Math.pow(fractalZoom, 0.32);
+    const beatScale = 1 + beat * 0.06;
+    ctx.scale(zoom * beatScale, zoom * beatScale);
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
