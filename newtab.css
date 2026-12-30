@@ -1601,3 +1601,13 @@ body.tiles-reordering .tile:not(.is-dragging){transition:transform .22s cubic-be
   -webkit-text-fill-color: #e9ddff !important;
   box-shadow: 0 2px 10px rgba(139,92,246,.2);
 }
+
+
+/* Дистанционное затухание плиток и подписей относительно курсора. */
+.tiles-container .tile:not(.is-dragging) {
+  opacity: var(--cursor-opacity, 1);
+  transition: opacity .3s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tiles-container .tile:not(.is-dragging) { transition: none; }
+}
