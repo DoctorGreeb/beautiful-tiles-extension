@@ -2348,6 +2348,102 @@
   let effectMode = ALLOWED_EFFECTS.includes(localStorage.getItem('gmt_effect'))
     ? localStorage.getItem('gmt_effect') : 'fractals';
 
+  // Автосмена проходит по каждому процедурному эффекту и по всем сочетаниям
+  // фрактальных фигур с размерностями 2D–6D. Сцена не перезапускается:
+  // предыдущий кадр мягко растворяется поверх новой анимации.
+  const AUTO_EFFECT_KEY = 'gmt_auto_effects';
+  const AUTO_EFFECT_INTERVAL = 18000;
+  const AUTO_EFFECT_FADE = 2800;
+  let autoEffectsEnabled = localStorage.getItem(AUTO_EFFECT_KEY) === 'true';
+  let autoEffectTimer = null;
+  let autoEffectIndex = 0;
+  let effectTransitionCanvas = null;
+  let effectTransitionStarted = 0;
+  let effectTransitionActive = false;
+
+  function captureEffectTransition() {
+    const source = document.getElementById('visualizer');
+    if (!source) return;
+    if (!effectTransitionCanvas) effectTransitionCanvas = document.createElement('canvas');
+    effectTransitionCanvas.width = source.width;
+    effectTransitionCanvas.height = source.height;
+    const snapshot = effectTransitionCanvas.getContext('2d');
+    snapshot.clearRect(0, 0, source.width, source.height);
+    snapshot.drawImage(source, 0, 0);
+    effectTransitionStarted = performance.now();
+    effectTransitionActive = true;
+  }
+
+  function buildAutoEffectPlaylist() {
+    const playlist = ALLOWED_EFFECTS.filter(effect => effect !== 'fractals')
+      .map(effect => ({ effect }));
+    const fractals = Array.from(document.querySelectorAll('[data-fractal]'))
+      .map(button => button.dataset.fractal);
+    const dimensions = ['2d', '3d', '4d', '5d', '6d'];
+    fractals.forEach(fractal => dimensions.forEach(dimension => {
+      playlist.push({ effect: 'fractals', fractal, dimension });
+    }));
+    return playlist;
+  }
+
+  function setAutoEffects(enabled) {
+    autoEffectsEnabled = enabled;
+    localStorage.setItem(AUTO_EFFECT_KEY, String(enabled));
+    const button = document.getElementById('autoEffectsToggle');
+    if (button) {
+      button.classList.toggle('active', enabled);
+      button.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+      button.textContent = enabled ? 'Автосмена: включена' : 'Автосмена эффектов';
+    }
+    if (autoEffectTimer) clearInterval(autoEffectTimer);
+    autoEffectTimer = null;
+    if (enabled) {
+      const playlist = buildAutoEffectPlaylist();
+      const current = playlist.findIndex(item =>
+        item.effect === effectMode &&
+        (item.effect !== 'fractals' || (item.fractal === fractalMode && item.dimension === fractalDimension))
+      );
+      autoEffectIndex = current >= 0 ? current : 0;
+      autoEffectTimer = setInterval(() => {
+        const items = buildAutoEffectPlaylist();
+        if (!items.length) return;
+        autoEffectIndex = (autoEffectIndex + 1) % items.length;
+        const next = items[autoEffectIndex];
+        captureEffectTransition();
+        effectMode = next.effect;
+        localStorage.setItem('gmt_effect', effectMode);
+        if (next.effect === 'fractals') {
+          fractalMode = next.fractal;
+          localStorage.setItem('gmt_fractal', fractalMode);
+          setFractalDimension(next.dimension);
+          fractalZoom = fractalMode === 'sierpinski' ? 8 : 1;
+          fractalZoomDirection = 1;
+          fractalFrame = 0;
+          fractalLastCameraTime = 0;
+        }
+        updateEffectButtons();
+        document.querySelectorAll('[data-fractal]').forEach(button =>
+          button.classList.toggle('active', button.dataset.fractal === fractalMode));
+      }, AUTO_EFFECT_INTERVAL);
+    }
+  }
+
+  function renderEffectTransition(ctx, w, h) {
+    if (!effectTransitionActive || !effectTransitionCanvas) return;
+    const progress = Math.min(1, (performance.now() - effectTransitionStarted) / AUTO_EFFECT_FADE);
+    // Старая сцена плавно уходит, пока новая уже продолжает жить под ней.
+    ctx.save();
+    ctx.globalAlpha = 1 - (progress * progress * (3 - 2 * progress));
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(effectTransitionCanvas, 0, 0, w, h);
+    ctx.restore();
+    if (progress >= 1) {
+      effectTransitionActive = false;
+      effectTransitionCanvas.width = 1;
+      effectTransitionCanvas.height = 1;
+    }
+  }
+
   // Кэш пространственных коэффициентов квазикристалла. Пересчитывается
   // только при изменении размеров canvas, а не на каждом кадре анимации.
   let quasiworldCache = null;
@@ -3182,6 +3278,7 @@
     const beatY = Math.cos(time * 2.2) * hitEase * 1.1;
     if (effectMode !== 'fractals') {
       drawProceduralEffect(outputCtx, w, h, time, c1, c2);
+      renderEffectTransition(outputCtx, w, h);
       return;
     }
     // В 2D рисуем напрямую; для 3D/4D сначала сохраняем чистый кадр фрактала
@@ -3329,6 +3426,7 @@
     } else if (shapeMode === 'pentachoron' || shapeMode === '16cell' || shapeMode === '24cell') {
       projectTesseract(ctx, w * 0.5, h * 0.42, tessScale, tesseractAngle, c1);
     }
+    renderEffectTransition(outputCtx, w, h);
   }
 
   function animateViz() {
@@ -3607,6 +3705,15 @@
     });
   }
   setFractalDimension(fractalDimension);
+
+  const autoEffectsToggle = document.getElementById('autoEffectsToggle');
+  if (autoEffectsToggle) {
+    autoEffectsToggle.addEventListener('click', function(event) {
+      event.stopPropagation();
+      setAutoEffects(!autoEffectsEnabled);
+    });
+  }
+  setAutoEffects(autoEffectsEnabled);
 
   // Viz param sliders
   function refreshSliderLabels() {
