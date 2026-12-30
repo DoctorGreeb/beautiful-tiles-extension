@@ -593,7 +593,7 @@
     ctx.save();
     ctx.translate(w * 0.5, h * 0.55);
     ctx.rotate(fractalRot * 0.5);
-    const sc = (0.9 + bassSmooth * 0.3) * Math.min(3, 1 + Math.log10(fractalZoom + 1) * 0.15) * (fractalFrame === 0 ? 8 : 1);
+    const sc = (0.9 + bassSmooth * 0.3) * Math.min(3, 1 + Math.log10(fractalZoom + 1) * 0.15) * (fractalFrame <= 1 ? 8 : 1);
     ctx.scale(sc, sc);
     applyProceduralZoom(ctx, 0, -h * 0.4);
     const pts = [[0, -h * 0.4], [-w * 0.4, h * 0.35], [w * 0.4, h * 0.35]];
