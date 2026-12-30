@@ -100,10 +100,10 @@ function createCube(image) {
   // BoxGeometry имеет отдельные UV-координаты для каждой стороны:
   // вся картинка плитки целиком повторяется на каждой из 6 граней.
   const geometry = new THREE.BoxGeometry(1.08, 1.08, 1.08);
-  const materials = Array.from({ length: 6 }, () => new THREE.MeshStandardMaterial({
+  const materials = Array.from({ length: 6 }, () => new THREE.MeshBasicMaterial({
     map: activeTexture,
-    roughness: 0.72,
-    metalness: 0.0
+    color: 0xffffff,
+    toneMapped: false
   }));
 
   cube = new THREE.Group();
@@ -139,6 +139,14 @@ async function showHead(detail) {
   try {
     ensureRenderer();
     if (!icon.isConnected || activeIcon !== icon) return;
+
+    // Lazy-loaded favicons may not be ready on the exact pointerenter frame.
+    // Wait for the real image pixels instead of creating an untextured cube.
+    if (!image.complete || !image.naturalWidth) {
+      await image.decode();
+    }
+    if (!icon.isConnected || activeIcon !== icon || myGeneration !== generation) return;
+    if (!image.naturalWidth) throw new Error('Не удалось получить пиксели изображения плитки');
 
     createCube(image);
     if (!icon.isConnected || activeIcon !== icon || myGeneration !== generation) {
