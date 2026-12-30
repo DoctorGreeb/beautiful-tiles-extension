@@ -8,6 +8,7 @@ let scene = null;
 let camera = null;
 let cube = null;
 let activeIcon = null;
+let activeImage = null;
 let activeTexture = null;
 let activeBitmap = null;
 let raf = 0;
@@ -159,7 +160,14 @@ async function showHead(detail) {
 
   const myGeneration = ++generation;
   clearTimeout(hideTimer);
+  if (activeImage && activeImage !== image) {
+    activeImage.style.transition = 'opacity 190ms ease';
+    activeImage.style.setProperty('opacity', '1', 'important');
+  }
   activeIcon = icon;
+  activeImage = image;
+  image.style.transition = 'opacity 560ms ease';
+  image.style.setProperty('opacity', '1', 'important');
 
   try {
     ensureRenderer();
@@ -175,7 +183,11 @@ async function showHead(detail) {
     resize();
     canvas.style.opacity = '0';
     requestAnimationFrame(() => {
-      if (activeIcon === icon && canvas) canvas.style.opacity = '1';
+      if (activeIcon === icon && canvas) {
+        canvas.style.opacity = '1';
+        // Исходная картинка плавно уходит под куб по мере его увеличения.
+        image.style.setProperty('opacity', '0.12', 'important');
+      }
     });
     startTime = performance.now();
     lastFrame = 0;
@@ -223,6 +235,11 @@ function hideHead() {
   if (!activeIcon) return;
   const oldIcon = activeIcon;
   activeIcon = null;
+  if (activeImage) {
+    activeImage.style.transition = 'opacity 190ms ease';
+    activeImage.style.setProperty('opacity', '1', 'important');
+    activeImage = null;
+  }
   generation++;
   if (canvas) canvas.style.opacity = '0';
 
