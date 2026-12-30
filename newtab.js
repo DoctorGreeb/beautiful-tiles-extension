@@ -257,11 +257,43 @@
           })
         : flat;
       list.innerHTML = '';
-      filtered.slice(0, 200).forEach(function(b) {
+      if (!filtered.length) {
+        list.innerHTML = '<div class="bm-empty">Ничего не найдено</div>';
+        return;
+      }
+
+      filtered.slice(0, 500).forEach(function(b) {
         const item = document.createElement('button');
         item.type = 'button';
         item.className = 'bm-item';
-        item.innerHTML = '<span class="bm-title">' + escapeHtml(b.title || b.url) + '</span><span class="bm-url">' + escapeHtml(b.url) + '</span>';
+        item.title = b.url || '';
+
+        const icon = document.createElement('img');
+        icon.className = 'bm-favicon';
+        icon.alt = '';
+        icon.loading = 'lazy';
+        icon.src = chrome.runtime.getURL('/_favicon/?pageUrl=' + encodeURIComponent(b.url) + '&size=32');
+        icon.addEventListener('error', function() {
+          icon.hidden = true;
+          item.classList.add('bm-no-icon');
+        }, { once: true });
+
+        const details = document.createElement('span');
+        details.className = 'bm-details';
+
+        const title = document.createElement('span');
+        title.className = 'bm-title';
+        title.textContent = b.title || getDomain(b.url) || b.url;
+
+        const url = document.createElement('span');
+        url.className = 'bm-url';
+        url.textContent = b.url || '';
+
+        details.appendChild(title);
+        details.appendChild(url);
+        item.appendChild(icon);
+        item.appendChild(details);
+
         item.addEventListener('click', function() {
           const forTile = bookmarksModal.dataset.forTile;
           if (forTile) {
@@ -282,7 +314,6 @@
         });
         list.appendChild(item);
       });
-      if (!filtered.length) list.innerHTML = '<div class="bm-loading">Ничего не найдено</div>';
     });
   }
 
