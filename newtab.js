@@ -327,16 +327,17 @@
   let bassSmooth = 0, midSmooth = 0, trebleSmooth = 0, beatPulse = 0, bassPrevious = 0;
   let energyPrevious = 0, lastBeatAt = 0;
   let tesseractAngle = 0;
-  let fractalMode = localStorage.getItem('gmt_fractal') || 'mandelbrot';
+  const ALLOWED_FRACTALS = ['sierpinski','koch','dragon','fern','tree','spiral','square_vortex','square_mosaic','crystal'];
+  let fractalMode = ALLOWED_FRACTALS.includes(localStorage.getItem('gmt_fractal')) ? localStorage.getItem('gmt_fractal') : 'sierpinski';
   let shapeMode = localStorage.getItem('gmt_shape') || 'tesseract';
   let shiftHue = 0;
   let fractalOffscreen = null, fractalOffCtx = null, fractalFrame = 0;
-  let fractalZoom = 1.2, fractalPanX = -0.743643887037151, fractalPanY = 0.13182590420533;
+  let fractalZoom = fractalMode === 'sierpinski' ? 8 : 1, fractalZoomDirection = 1, fractalPanX = -0.743643887037151, fractalPanY = 0.13182590420533;
   let fractalTargetX = -0.743643887037151, fractalTargetY = 0.13182590420533;
   let fractalRot = 0, fractalLastCameraTime = 0;
   const vizParams = {
-    sens: 1, zoomSpeed: 1, rotSpeed: 1, complexity: 1,
-    trail: 0.22, brightness: 1, pulse: 1, sat: 1, density: 1, zoomSmooth: 0.04
+    sens: 2.5, zoomSpeed: 3, rotSpeed: 0, complexity: 0.4,
+    trail: 0.05, brightness: 0.4, pulse: 0, sat: 0.3, density: 0.3, zoomSmooth: 0.01
   };
   try {
     const saved = JSON.parse(localStorage.getItem('gmt_params') || '{}');
@@ -495,9 +496,10 @@
 
     const bass = Math.min(1, bassSmooth * vizParams.sens);
     const kick = Math.min(1, beatPulse * vizParams.pulse);
-    const zoomRate = (0.16 + bass * 0.22 + kick * 0.38) * Math.max(0.1, vizParams.zoomSpeed);
-    fractalZoom *= Math.exp(zoomRate * dt);
-    if (!Number.isFinite(fractalZoom) || fractalZoom > 1e100) fractalZoom = 1e100;
+    const zoomRate = (0.32 + bass * 0.28 + kick * 0.45) * Math.max(0.1, vizParams.zoomSpeed);
+    fractalZoom *= Math.exp(fractalZoomDirection * zoomRate * dt);
+    if (fractalZoom >= 30) { fractalZoom = 30; fractalZoomDirection = -1; }
+    else if (fractalZoom <= 1) { fractalZoom = 1; fractalZoomDirection = 1; }
 
     const t = now / 1000;
     if (type === 'julia') {
@@ -591,7 +593,7 @@
     ctx.save();
     ctx.translate(w * 0.5, h * 0.55);
     ctx.rotate(fractalRot * 0.5);
-    const sc = (0.9 + bassSmooth * 0.3) * Math.min(3, 1 + Math.log10(fractalZoom + 1) * 0.15);
+    const sc = (0.9 + bassSmooth * 0.3) * Math.min(3, 1 + Math.log10(fractalZoom + 1) * 0.15) * (fractalFrame === 0 ? 8 : 1);
     ctx.scale(sc, sc);
     applyProceduralZoom(ctx, 0, -h * 0.4);
     const pts = [[0, -h * 0.4], [-w * 0.4, h * 0.35], [w * 0.4, h * 0.35]];
@@ -734,6 +736,17 @@
     ctx.stroke(); ctx.globalAlpha = 1;
   }
 
+  function drawSquarePattern(ctx, w, h, c1, c2, mode, time) {
+    ctx.save(); ctx.translate(w/2,h/2); ctx.rotate(fractalRot*0.35);
+    const beat=Math.min(1,bassSmooth*vizParams.sens+beatPulse*vizParams.pulse), pulse=1+beat*0.12, size=Math.min(w,h)*0.43*pulse;
+    function tile(x,y,s,d,p){ if(d<=0||s<2)return; const shimmer=0.5+0.5*Math.sin(time*3.2+p*2.1+beatPulse*4); ctx.globalAlpha=0.16+shimmer*0.62; ctx.fillStyle=(d+p)%2?c1:c2; ctx.strokeStyle=ctx.fillStyle;
+      if(mode==='square_vortex'){ctx.save();ctx.translate(x,y);ctx.rotate(p*0.22+time*0.08);ctx.fillRect(-s/2,-s/2,s,s);ctx.strokeRect(-s/2,-s/2,s,s);ctx.restore();for(let i=0;i<4;i++){let a=i*Math.PI/2+p*0.16;tile(x+Math.cos(a)*s*0.55,y+Math.sin(a)*s*0.55,s*0.48,d-1,p+i+1);}}
+      else if(mode==='square_mosaic'){ctx.fillRect(x-s/2,y-s/2,s,s);let ns=s/3;for(let gy=-1;gy<=1;gy++)for(let gx=-1;gx<=1;gx++)if((gx||gy)&&((gx+gy+d+p)&1)===0)tile(x+gx*ns,y+gy*ns,ns*0.92,d-1,p+gx+gy+4);}
+      else{ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI/4+p*0.12);ctx.fillRect(-s*.35,-s*.35,s*.7,s*.7);ctx.strokeRect(-s*.48,-s*.48,s*.96,s*.96);ctx.restore();for(let i=0;i<4;i++){let a=i*Math.PI/2+Math.PI/4;tile(x+Math.cos(a)*s*.52,y+Math.sin(a)*s*.52,s*.48,d-1,p+i+2);}}
+    }
+    tile(0,0,size,4,0); ctx.restore();ctx.globalAlpha=1;
+  }
+
   function drawVisualizer(canvas) {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -753,6 +766,7 @@
 
     // Shared camera update and audible pulse: every fractal responds, not just the tree.
     updateFractalCamera(fractalMode);
+    fractalFrame++;
     const bassKick = Math.min(1, bassSmooth * vizParams.sens);
     const hitKick = Math.min(1, beatPulse * vizParams.pulse);
     // Gentle, eased beat movement: a soft bass swell plus a short, rounded kick.
@@ -788,6 +802,8 @@
       drawFractalBranch(ctx, -w * 0.25, -h * 0.05, -Math.PI / 2 - 0.4, baseLen * 0.7, 0, maxDepth - 1, c2, c1);
       drawFractalBranch(ctx, w * 0.25, -h * 0.05, -Math.PI / 2 + 0.4, baseLen * 0.7, 0, maxDepth - 1, c2, c1);
       ctx.restore();
+    } else if (fractalMode === 'square_vortex' || fractalMode === 'square_mosaic' || fractalMode === 'crystal') {
+      drawSquarePattern(ctx,w,h,c1,c2,fractalMode,time);
     } else if (fractalMode === 'spiral') {
       ctx.save();
       ctx.translate(w * 0.5, h * 0.5);
@@ -972,7 +988,9 @@
     if (btn.dataset.fractal) {
       fractalMode = btn.dataset.fractal;
       localStorage.setItem('gmt_fractal', fractalMode);
-      fractalZoom = 1.2;
+      fractalZoom = fractalMode === 'sierpinski' ? 8 : 1;
+      fractalZoomDirection = 1;
+      fractalFrame = 0;
       fractalLastCameraTime = 0;
       if (fractalMode === 'julia') {
         fractalPanX = 0;
@@ -1014,6 +1032,11 @@
       if (lab) lab.textContent = Number(input.value).toFixed(2);
     });
   }
+  document.querySelectorAll('#vizSliders [data-param]').forEach(function(input) {
+    const key=input.dataset.param, target=(key==='sens'||key==='zoomSpeed')?Number(input.max):Number(input.min);
+    vizParams[key]=target; input.value=target;
+  });
+  localStorage.setItem('gmt_params',JSON.stringify(vizParams));
   refreshSliderLabels();
   const vizSliders = document.getElementById('vizSliders');
   if (vizSliders) {
