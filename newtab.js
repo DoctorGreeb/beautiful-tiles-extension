@@ -332,7 +332,7 @@
   let fractalOffscreen = null, fractalOffCtx = null, fractalFrame = 0;
   let fractalZoom = 1.2, fractalPanX = -0.743643887037151, fractalPanY = 0.13182590420533;
   let fractalTargetX = -0.743643887037151, fractalTargetY = 0.13182590420533;
-  let fractalRot = 0, fractalZoomDirection = 1, fractalLastCameraTime = 0;
+  let fractalRot = 0, fractalLastCameraTime = 0;
   const vizParams = {
     sens: 1, zoomSpeed: 1, rotSpeed: 1, complexity: 1,
     trail: 0.22, brightness: 1, pulse: 1, sat: 1, density: 1, zoomSmooth: 0.04
@@ -472,9 +472,8 @@
     }
   }
 
-  // Keep the camera locked to a known detailed point on the Mandelbrot boundary.
-  // A bounded in/out zoom makes the structure evolve continuously instead of zooming
-  // into numerical emptiness and abruptly restarting at the origin.
+  // One-way zoom: the camera never pulls back or restarts.
+  // Bass and detected beats briefly accelerate the forward movement.
   function updateFractalCamera(type) {
     const now = performance.now();
     const dt = fractalLastCameraTime
@@ -482,34 +481,34 @@
       : 1 / 60;
     fractalLastCameraTime = now;
 
-    const beat = bassSmooth * vizParams.sens + beatPulse * vizParams.pulse * 0.5;
-    const zoomRate = (0.20 + beat * 0.28) * Math.max(0.1, vizParams.zoomSpeed);
-    fractalZoom *= Math.exp(fractalZoomDirection * zoomRate * dt);
-
-    // Smoothly reverse at both ends; never reset the camera or lose the subject.
-    if (fractalZoom >= 180) {
-      fractalZoom = 180;
-      fractalZoomDirection = -1;
-    } else if (fractalZoom <= 1.2) {
-      fractalZoom = 1.2;
-      fractalZoomDirection = 1;
-    }
+    const bass = Math.min(1, bassSmooth * vizParams.sens);
+    const kick = Math.min(1, beatPulse * vizParams.pulse);
+    const zoomRate = (0.16 + bass * 0.22 + kick * 0.38) * Math.max(0.1, vizParams.zoomSpeed);
+    fractalZoom *= Math.exp(zoomRate * dt);
+    if (!Number.isFinite(fractalZoom) || fractalZoom > 1e100) fractalZoom = 1e100;
 
     const t = now / 1000;
     if (type === 'julia') {
-      // Julia sets are centered around the origin, unlike the Mandelbrot boundary.
-      fractalTargetX = Math.sin(t * 0.11) * 0.012;
-      fractalTargetY = Math.cos(t * 0.09) * 0.012;
-    } else {
-      // Seahorse-valley boundary: a rich, recognizable vertex to keep in frame.
-      fractalTargetX = -0.743643887037151 + Math.sin(t * 0.035) * 0.004;
-      fractalTargetY = 0.13182590420533 + Math.cos(t * 0.029) * 0.004;
+      fractalTargetX = 0;
+      fractalTargetY = 0;
+    } else if (type === 'burning') {
+      fractalTargetX = -1.7443359375;
+      fractalTargetY = -0.0000000001;
+    } else if (type === 'mandelbrot') {
+      fractalTargetX = -0.743643887037151 + Math.sin(t * 0.018) * 0.0008;
+      fractalTargetY = 0.13182590420533 + Math.cos(t * 0.016) * 0.0008;
     }
 
     const smooth = Math.min(0.08, Math.max(0.008, vizParams.zoomSmooth * 0.8));
     fractalPanX += (fractalTargetX - fractalPanX) * smooth;
     fractalPanY += (fractalTargetY - fractalPanY) * smooth;
-    fractalRot += (0.00045 + midSmooth * 0.0018 + beatPulse * 0.0012) * vizParams.rotSpeed;
+    fractalRot += (0.00035 + midSmooth * 0.0014 + kick * 0.0025) * vizParams.rotSpeed;
+  }
+
+  function applyProceduralZoom(ctx, anchorX, anchorY) {
+    const zoom = 1 + Math.log10(fractalZoom + 1) * 0.12;
+    ctx.scale(zoom, zoom);
+    ctx.translate(-anchorX, -anchorY);
   }
 
   function drawMandelbrotFamily(ctx, w, h, type, time) {
@@ -582,6 +581,7 @@
     ctx.rotate(fractalRot * 0.5);
     const sc = (0.9 + bassSmooth * 0.3) * Math.min(3, 1 + Math.log10(fractalZoom + 1) * 0.15);
     ctx.scale(sc, sc);
+    applyProceduralZoom(ctx, 0, -h * 0.4);
     const pts = [[0, -h * 0.4], [-w * 0.4, h * 0.35], [w * 0.4, h * 0.35]];
     let x = 0, y = 0;
     for (let i = 0; i < Math.floor(8000 * vizParams.density); i++) {
@@ -616,6 +616,7 @@
     ctx.rotate(fractalRot * 0.4);
     const sc = 1 + Math.min(2, Math.log10(fractalZoom + 1) * 0.2) + bassSmooth * 0.2;
     ctx.scale(sc, sc);
+    applyProceduralZoom(ctx, 0, -h * 0.08);
     ctx.strokeStyle = c1; ctx.globalAlpha = 0.65; ctx.lineWidth = 1;
     ctx.beginPath(); koch(-w * 0.4, 0, w * 0.4, 0, 4); ctx.stroke();
     ctx.strokeStyle = c2; ctx.beginPath(); koch(-w * 0.35, -h * 0.15, w * 0.35, h * 0.15, 4); ctx.stroke();
@@ -629,6 +630,7 @@
     ctx.rotate(fractalRot);
     const sc = (0.8 + bassSmooth * 0.4) * (1 + Math.min(1.5, Math.log10(fractalZoom + 1) * 0.12));
     ctx.scale(sc, sc);
+    applyProceduralZoom(ctx, -w * 0.1, 0);
     let x = -w * 0.1, y = 0, a = 0;
     const step = Math.min(w, h) * 0.007;
     let seq = [1];
@@ -650,6 +652,7 @@
     ctx.rotate(Math.sin(fractalRot) * 0.3);
     const sc = (1 + bassSmooth * 0.35) * (1 + Math.min(1.2, Math.log10(fractalZoom + 1) * 0.1));
     ctx.scale(sc, sc);
+    applyProceduralZoom(ctx, 0, 0);
     let x = 0, y = 0;
     for (let i = 0; i < Math.floor(9000 * vizParams.density); i++) {
       const r = Math.random();
@@ -750,22 +753,26 @@
       ctx.rotate(Math.sin(fractalRot) * 0.25);
       const tsc = 1 + Math.min(1.5, Math.log10(fractalZoom + 1) * 0.12);
       ctx.scale(tsc, tsc);
+      applyProceduralZoom(ctx, 0, 0);
       drawFractalBranch(ctx, 0, 0, -Math.PI / 2, baseLen, 0, maxDepth, c1, c2);
       drawFractalBranch(ctx, -w * 0.25, -h * 0.05, -Math.PI / 2 - 0.4, baseLen * 0.7, 0, maxDepth - 1, c2, c1);
       drawFractalBranch(ctx, w * 0.25, -h * 0.05, -Math.PI / 2 + 0.4, baseLen * 0.7, 0, maxDepth - 1, c2, c1);
       ctx.restore();
     } else if (fractalMode === 'spiral') {
       updateFractalCamera();
+      ctx.save();
+      ctx.translate(w * 0.5, h * 0.5);
+      applyProceduralZoom(ctx, 0, 0);
       ctx.strokeStyle = c1; ctx.globalAlpha = 0.5; ctx.lineWidth = 1.5;
       ctx.beginPath();
       for (let i = 0; i < 360; i++) {
         const a = i * 0.15 + time * (1.5 + bassSmooth) + fractalRot;
-        const r = i * 0.35 * pulse * (1 + Math.min(1, Math.log10(fractalZoom + 1) * 0.08));
-        const x = w * 0.5 + Math.cos(a) * r;
-        const y = h * 0.5 + Math.sin(a) * r * 0.7;
+        const r = i * 0.35 * pulse;
+        const x = Math.cos(a) * r;
+        const y = Math.sin(a) * r * 0.7;
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
-      ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.stroke(); ctx.restore(); ctx.globalAlpha = 1;
     }
 
     tesseractAngle += 0.008 + bassSmooth * 0.015 + beatPulse * 0.02;
@@ -913,10 +920,17 @@
       fractalMode = btn.dataset.fractal;
       localStorage.setItem('gmt_fractal', fractalMode);
       fractalZoom = 1.2;
-      fractalZoomDirection = 1;
       fractalLastCameraTime = 0;
-      fractalPanX = fractalMode === 'julia' ? 0 : -0.743643887037151;
-      fractalPanY = fractalMode === 'julia' ? 0 : 0.13182590420533;
+      if (fractalMode === 'julia') {
+        fractalPanX = 0;
+        fractalPanY = 0;
+      } else if (fractalMode === 'burning') {
+        fractalPanX = -1.7443359375;
+        fractalPanY = -0.0000000001;
+      } else {
+        fractalPanX = -0.743643887037151;
+        fractalPanY = 0.13182590420533;
+      }
       vizFlyout.querySelectorAll('[data-fractal]').forEach(function(b) {
         b.classList.toggle('active', b.dataset.fractal === fractalMode);
       });
