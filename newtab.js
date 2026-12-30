@@ -17,9 +17,12 @@
   const tileUrlInput = document.getElementById('tileUrl');
   const imagePreview = document.getElementById('imagePreview');
   const previewWrap = document.getElementById('previewWrap');
-  const ymConnectBtn = document.getElementById('ymConnectBtn');
   const spotifyDock = document.getElementById('spotifyDock');
   const spotifyEmbed = document.getElementById('spotifyEmbed');
+  const spotifyTrackLink = document.getElementById('spotifyTrackLink');
+  let spotifyController = null;
+  let pendingSpotifyUrl = 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M';
+  let spotifyMetadataRequest = 0;
   const spotifyLink = document.getElementById('spotifyLink');
 
   function generateId() {
@@ -1644,8 +1647,7 @@
     });
     spotifyPreset.addEventListener('change', function() {
       const embedUrl = toSpotifyEmbed(spotifyPreset.value);
-      if (embedUrl && spotifyEmbed) {
-        spotifyEmbed.src = embedUrl;
+      if (embedUrl && loadSpotifyEntity(spotifyPreset.value)) {
         if (spotifyLink) spotifyLink.value = spotifyPreset.value;
         chrome.storage.local.set({ spotify_embed: embedUrl });
       }
@@ -1678,7 +1680,6 @@
     cancelSpotifyCollapse();
     spotifyDock.classList.add('visible');
     spotifyDock.classList.remove('collapsed');
-    if (ymConnectBtn) ymConnectBtn.classList.add('active');
     chrome.storage.local.set({ spotify_dock: true });
   }
 
@@ -1686,7 +1687,6 @@
     if (!spotifyDock) return;
     cancelSpotifyCollapse();
     spotifyDock.classList.remove('visible', 'collapsed');
-    if (ymConnectBtn) ymConnectBtn.classList.remove('active');
     chrome.storage.local.set({ spotify_dock: false });
   }
 
@@ -1698,20 +1698,69 @@
     spotifyPeek.addEventListener('pointerenter', showSpotifyDock);
     spotifyPeek.addEventListener('focus', showSpotifyDock);
   }
-  function toSpotifyEmbed(url) {
+  function toSpotifyUri(url) {
     url = (url || '').trim();
     if (!url) return null;
-    const m = url.match(/open\.spotify\.com\/(track|playlist|album|episode|artist)\/([a-zA-Z0-9]+)/);
-    if (m) return 'https://open.spotify.com/embed/' + m[1] + '/' + m[2] + '?utm_source=generator&theme=0';
-    const u = url.match(/spotify:(track|playlist|album|episode|artist):([a-zA-Z0-9]+)/);
-    if (u) return 'https://open.spotify.com/embed/' + u[1] + '/' + u[2] + '?utm_source=generator&theme=0';
-    return null;
+    const match = url.match(/open\.spotify\.com\/(?:embed\/)?(track|playlist|album|episode|artist)\/([a-zA-Z0-9]+)/);
+    if (match) return 'spotify:' + match[1] + ':' + match[2];
+    const uri = url.match(/spotify:(track|playlist|album|episode|artist):([a-zA-Z0-9]+)/);
+    return uri ? uri[0] : null;
   }
-
-  if (ymConnectBtn) ymConnectBtn.addEventListener('click', async function() {
-    showSpotifyDock();
-    await startTabAudio();
-  });
+  function toSpotifyEmbed(url) {
+    const uri = toSpotifyUri(url);
+    return uri ? 'https://open.spotify.com/embed/' + uri.replace('spotify:', '').replace(':', '/') + '?utm_source=generator&theme=0' : null;
+  }
+  function loadSpotifyEntity(url) {
+    const uri = toSpotifyUri(url);
+    if (!uri) return false;
+    pendingSpotifyUrl = 'https://open.spotify.com/' + uri.replace('spotify:', '').replace(':', '/');
+    if (spotifyController) spotifyController.loadUri(uri);
+    return true;
+  }
+  async function showSpotifyTrack(uri) {
+    const match = (uri || '').match(/^spotify:track:([a-zA-Z0-9]+)$/);
+    if (!match || !spotifyTrackLink) return;
+    const requestId = ++spotifyMetadataRequest;
+    const trackUrl = 'https://open.spotify.com/track/' + match[1];
+    spotifyTrackLink.textContent = 'Загружаю информацию о треке…';
+    spotifyTrackLink.href = trackUrl;
+    try {
+      const [embedResponse, pageResponse] = await Promise.all([
+        fetch('https://open.spotify.com/oembed?url=' + encodeURIComponent(trackUrl)),
+        fetch(trackUrl)
+      ]);
+      if (!embedResponse.ok) throw new Error('Spotify oEmbed ' + embedResponse.status);
+      const data = await embedResponse.json();
+      let artist = '';
+      if (pageResponse.ok) {
+        const page = new DOMParser().parseFromString(await pageResponse.text(), 'text/html');
+        const description = page.querySelector('meta[property="og:description"], meta[name="description"]')?.content || '';
+        const artistMatch = description.match(/\bby\s+(.+?)\s+on\s+Spotify/i) || description.match(/\bby\s+(.+?)(?:\.|$)/i);
+        if (artistMatch) artist = artistMatch[1].trim();
+      }
+      if (requestId !== spotifyMetadataRequest) return;
+      const title = data.title || 'Трек Spotify';
+      spotifyTrackLink.textContent = artist ? title + ' — ' + artist : title + ' · открыть в Spotify';
+      spotifyTrackLink.title = artist ? title + ' — ' + artist : title;
+    } catch (error) {
+      if (requestId === spotifyMetadataRequest) spotifyTrackLink.textContent = 'Открыть текущий трек в Spotify';
+    }
+  }
+  window.onSpotifyIframeApiReady = function(IFrameAPI) {
+    if (!spotifyEmbed) return;
+    IFrameAPI.createController(spotifyEmbed, {
+      uri: toSpotifyUri(pendingSpotifyUrl) || 'spotify:playlist:37i9dQZF1DXcBWIGoYBM5M',
+      width: '100%', height: '352'
+    }, function(controller) {
+      spotifyController = controller;
+      controller.addListener('playback_started', event => showSpotifyTrack(event.data && event.data.playingURI));
+      controller.addListener('playback_update', event => {
+        if (event.data && event.data.playingURI) showSpotifyTrack(event.data.playingURI);
+      });
+      const uri = toSpotifyUri(pendingSpotifyUrl);
+      if (uri) controller.loadUri(uri);
+    });
+  };
 
   const spotifyHideBtn = document.getElementById('spotifyHideBtn');
   if (spotifyHideBtn) spotifyHideBtn.addEventListener('click', hideSpotifyDock);
@@ -1724,8 +1773,7 @@
   const spotifyLoadBtn = document.getElementById('spotifyLoadBtn');
   if (spotifyLoadBtn) spotifyLoadBtn.addEventListener('click', function() {
     const emb = toSpotifyEmbed(spotifyLink && spotifyLink.value);
-    if (emb && spotifyEmbed) {
-      spotifyEmbed.src = emb;
+    if (emb && loadSpotifyEntity(spotifyLink.value)) {
       chrome.storage.local.set({ spotify_embed: emb });
     }
   });
@@ -1734,15 +1782,12 @@
   });
 
   chrome.storage.local.get(['spotify_embed'], function(res) {
-    if (res.spotify_embed && spotifyEmbed) spotifyEmbed.src = res.spotify_embed;
+    if (res.spotify_embed) pendingSpotifyUrl = res.spotify_embed;
     showSpotifyDock();
     // После первоначального появления панель сама компактно свернётся,
     // если курсор не находится над ней.
     scheduleSpotifyCollapse();
   });
-
-  const oldPanel = document.getElementById('ymPanel');
-  if (oldPanel) oldPanel.style.display = 'none';
 
   // Flyouts
   const themeFlyout = document.getElementById('themeFlyout');
