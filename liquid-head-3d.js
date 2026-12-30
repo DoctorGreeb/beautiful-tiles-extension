@@ -167,7 +167,29 @@ async function showHead(detail) {
         return;
       }
       activeBitmap = bitmap;
-      activeTexture.image = bitmap;
+
+      // Подготавливаем квадратную текстуру: изображение заполняет всю грань,
+      // а лишнее по ширине или высоте аккуратно обрезается по центру.
+      const textureCanvas = document.createElement('canvas');
+      const textureSize = 512;
+      textureCanvas.width = textureSize;
+      textureCanvas.height = textureSize;
+      const textureContext = textureCanvas.getContext('2d', { alpha: true });
+      const sourceWidth = bitmap.width;
+      const sourceHeight = bitmap.height;
+      const sourceSide = Math.min(sourceWidth, sourceHeight);
+      const sourceX = (sourceWidth - sourceSide) / 2;
+      const sourceY = (sourceHeight - sourceSide) / 2;
+      textureContext.clearRect(0, 0, textureSize, textureSize);
+      textureContext.imageSmoothingEnabled = true;
+      textureContext.imageSmoothingQuality = 'high';
+      textureContext.drawImage(
+        bitmap,
+        sourceX, sourceY, sourceSide, sourceSide,
+        0, 0, textureSize, textureSize
+      );
+
+      activeTexture.image = textureCanvas;
       activeTexture.needsUpdate = true;
     } catch (textureError) {
       console.error('[Greeb] Tile texture could not be loaded; cube remains visible:', textureError);
