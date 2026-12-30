@@ -2504,6 +2504,9 @@
 
   function renderEffectTransition(ctx, w, h) {
     if (!effectTransitionActive || !effectTransitionCanvas) return;
+    // Перерисовываем предыдущий эффект на каждом кадре: он не замирает,
+    // а действительно продолжает двигаться под новой сценой.
+    renderPreviousEffectFrame();
     const progress = Math.min(1, (performance.now() - effectTransitionStarted) / AUTO_EFFECT_FADE);
     // Старая сцена плавно уходит, пока новая уже продолжает жить под ней.
     ctx.save();
@@ -2513,6 +2516,7 @@
     ctx.restore();
     if (progress >= 1) {
       effectTransitionActive = false;
+      effectTransitionScene = null;
       effectTransitionCanvas.width = 1;
       effectTransitionCanvas.height = 1;
     }
