@@ -1487,3 +1487,34 @@ html[data-theme] #themeFlyout .theme-btn:hover {
   .spotify-dock-tools { gap: 6px; padding: 7px 8px; }
   .spotify-dock-tools button { padding-left: 9px; padding-right: 9px; font-size: .75rem; }
 }
+
+/* Готовые плейлисты: список расположен перед полем ручной ссылки. */
+.spotify-preset {
+  flex: 0 1 270px; min-width: 180px; max-width: 310px;
+  padding: 9px 30px 9px 11px; border: 1px solid rgba(255,255,255,.14);
+  border-radius: 10px; background: rgba(15,18,25,.72);
+  color: #eef1f5 !important; font: 500 .84rem system-ui, sans-serif;
+  outline: none; cursor: pointer;
+}
+.spotify-preset:focus { border-color: #1DB954; box-shadow: 0 0 0 3px rgba(29,185,84,.18); }
+.spotify-preset option, .spotify-preset optgroup { background: #171c26; color: #eef1f5; }
+.spotify-dock {
+  background: rgba(10, 13, 20, .64) !important;
+  backdrop-filter: blur(24px) saturate(135%);
+  -webkit-backdrop-filter: blur(24px) saturate(135%);
+  border-top-color: rgba(255,255,255,.14);
+}
+.spotify-dock-tools {
+  background: rgba(10, 13, 20, .34);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.spotify-dock-tools input { background: rgba(15,18,25,.58) !important; }
+@media (max-width: 900px) {
+  .spotify-preset { flex: 1 1 180px; min-width: 130px; max-width: none; }
+}
+@media (max-width: 620px) {
+  .spotify-dock-tools { flex-wrap: wrap; }
+  .spotify-preset { order: 3; flex: 1 1 100%; }
+  .spotify-dock-tools input { order: 4; flex: 1 1 100%; }
+}
