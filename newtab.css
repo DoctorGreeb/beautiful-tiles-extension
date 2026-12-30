@@ -734,9 +734,9 @@ body {
 
 
 
-/* ===== Spotify dock — full width, fixed height ===== */
+/* ===== Spotify dock — full width, four visible track rows ===== */
 .center {
-  padding-bottom: 210px;
+  padding-bottom: 410px;
 }
 
 .spotify-dock {
@@ -752,11 +752,61 @@ body {
   padding: 0;
   transform: translateY(110%);
   transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: transform;
 }
 
 .spotify-dock.visible {
   transform: translateY(0);
 }
+
+/* В свернутом состоянии снизу остаётся тонкая полоска, за которую можно вернуть плеер. */
+.spotify-dock.visible.collapsed {
+  transform: translateY(calc(100% - 14px));
+  transition-duration: 0.35s;
+  pointer-events: none;
+}
+
+.spotify-peek {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  z-index: 902;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 112px;
+  height: 27px;
+  padding: 0 15px 3px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+  background: #171c26;
+  color: #eef1f5;
+  font: 600 12px/1 system-ui, sans-serif;
+  letter-spacing: .02em;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 100%);
+  transition: opacity .18s ease, transform .18s ease, background .18s ease;
+}
+
+.spotify-dock.visible.collapsed ~ .spotify-peek {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+
+.spotify-peek:hover,
+.spotify-peek:focus-visible {
+  background: #1DB954;
+  color: #07140b;
+  outline: none;
+}
+
+.spotify-peek-icon { font-size: 15px; }
+.spotify-peek-chevron { font-size: 14px; margin-left: 2px; }
 
 .spotify-dock-inner {
   width: 100%;
@@ -772,13 +822,13 @@ body {
   border-radius: 0;
   overflow-x: hidden;
   background: #000;
-  height: 152px;
+  height: 352px;
 }
 
 .spotify-embed-wrap iframe {
   display: block;
   width: 100% !important;
-  height: 152px !important;
+  height: 352px !important;
   border: none;
   border-radius: 0;
 }
@@ -1426,3 +1476,14 @@ html[data-theme] #themeFlyout .theme-btn:hover {
 /* Расширенный выбор размерности до 6D. */
 .dimension-switch { gap: 1px; }
 .dimension-btn { min-width: 31px; padding: 5px 6px; }
+
+
+/* Возврат Spotify по ярлычку должен быть заметно быстрее автоскрытия. */
+.spotify-dock.visible:not(.collapsed) {
+  transition-duration: .18s;
+}
+@media (max-width: 900px) {
+  .center { padding-bottom: 410px; }
+  .spotify-dock-tools { gap: 6px; padding: 7px 8px; }
+  .spotify-dock-tools button { padding-left: 9px; padding-right: 9px; font-size: .75rem; }
+}
