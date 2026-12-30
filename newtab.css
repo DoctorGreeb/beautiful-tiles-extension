@@ -1422,3 +1422,7 @@ html[data-theme] #themeFlyout .theme-btn:hover {
   transform: translateY(-1px);
 }
 .dimension-btn:focus-visible { outline: 2px solid #c4b5fd; outline-offset: 2px; }
+
+/* Расширенный выбор размерности до 6D. */
+.dimension-switch { gap: 1px; }
+.dimension-btn { min-width: 31px; padding: 5px 6px; }
