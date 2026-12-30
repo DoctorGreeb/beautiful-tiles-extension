@@ -1339,3 +1339,53 @@ html[data-theme] #themeFlyout .theme-btn:hover {
   color: #d8caff !important;
   box-shadow: inset 3px 0 0 #9b7bff;
 }
+
+
+/* Живые 3D-плитки: мягко наклоняются и подсвечиваются вслед за курсором. */
+.tiles-container { perspective: 1100px; perspective-origin: 50% 45%; }
+.tile:not(.tile-add) {
+  --tile-tilt-x: 0deg;
+  --tile-tilt-y: 0deg;
+  --tile-glow-x: 50%;
+  --tile-glow-y: 50%;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--tile-tilt-x)) rotateY(var(--tile-tilt-y));
+  transition: transform .16s ease-out;
+  will-change: transform;
+}
+.tile:not(.tile-add) .tile-icon {
+  transform: translateZ(0);
+  transform-style: preserve-3d;
+  transition: transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s ease, border-color .22s ease;
+}
+.tile:not(.tile-add):hover .tile-icon {
+  transform: translateZ(22px) scale(1.055);
+  box-shadow:
+    0 18px 34px rgba(0,0,0,.32),
+    0 0 0 1px var(--accent),
+    0 0 28px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.tile:not(.tile-add) .tile-icon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle at var(--tile-glow-x) var(--tile-glow-y),
+    rgba(255,255,255,.28), transparent 48%);
+  transition: opacity .2s ease;
+}
+.tile:not(.tile-add):hover .tile-icon::after { opacity: 1; }
+.tile:not(.tile-add) .tile-icon img {
+  transform: translateZ(12px);
+  transition: transform .24s cubic-bezier(.2,.8,.2,1), filter .24s ease;
+}
+.tile:not(.tile-add):hover .tile-icon img {
+  transform: translateZ(18px) scale(1.06);
+  filter: drop-shadow(0 5px 8px rgba(0,0,0,.22));
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile:not(.tile-add), .tile:not(.tile-add) .tile-icon,
+  .tile:not(.tile-add) .tile-icon img { transition: none !important; }
+}
