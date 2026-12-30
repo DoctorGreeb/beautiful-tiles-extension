@@ -2360,7 +2360,6 @@
   let effectTransitionCanvas = null;
   let effectTransitionStarted = 0;
   let effectTransitionActive = false;
-  let effectTransitionScene = null;
 
   // Предыдущая сцена продолжает отрисовываться на отдельном canvas,
   // поэтому во время перехода мы смешиваем два живых потока кадров.
@@ -2388,65 +2387,6 @@
     effectTransitionScene.dimensionCtx = effectTransitionScene.dimensionCanvas.getContext('2d');
     effectTransitionStarted = performance.now();
     effectTransitionActive = true;
-  }
-
-  function renderPreviousEffectFrame() {
-    if (!effectTransitionScene || !effectTransitionCanvas) return;
-    const liveState = {
-      effectMode, fractalMode, fractalDimension, shapeMode, fractalFrame,
-      fractalZoom, fractalZoomDirection, fractalPanX, fractalPanY,
-      fractalTargetX, fractalTargetY, fractalRot, fractalLastCameraTime,
-      tesseractAngle, shiftHue, dimensionCanvas, dimensionCtx,
-      fractalOffscreen, fractalOffCtx
-    };
-    effectMode = effectTransitionScene.effectMode;
-    fractalMode = effectTransitionScene.fractalMode;
-    fractalDimension = effectTransitionScene.fractalDimension;
-    shapeMode = effectTransitionScene.shapeMode;
-    fractalFrame = effectTransitionScene.fractalFrame;
-    fractalZoom = effectTransitionScene.fractalZoom;
-    fractalZoomDirection = effectTransitionScene.fractalZoomDirection;
-    fractalPanX = effectTransitionScene.fractalPanX;
-    fractalPanY = effectTransitionScene.fractalPanY;
-    fractalTargetX = effectTransitionScene.fractalTargetX;
-    fractalTargetY = effectTransitionScene.fractalTargetY;
-    fractalRot = effectTransitionScene.fractalRot;
-    fractalLastCameraTime = effectTransitionScene.fractalLastCameraTime;
-    tesseractAngle = effectTransitionScene.tesseractAngle;
-    shiftHue = effectTransitionScene.shiftHue;
-    dimensionCanvas = effectTransitionScene.dimensionCanvas;
-    dimensionCtx = effectTransitionScene.dimensionCtx;
-    fractalOffscreen = effectTransitionScene.fractalOffscreen;
-    fractalOffCtx = effectTransitionScene.fractalOffCtx;
-
-    drawVisualizer(effectTransitionCanvas, true);
-
-    Object.assign(effectTransitionScene, {
-      effectMode, fractalMode, fractalDimension, shapeMode, fractalFrame,
-      fractalZoom, fractalZoomDirection, fractalPanX, fractalPanY,
-      fractalTargetX, fractalTargetY, fractalRot, fractalLastCameraTime,
-      tesseractAngle, shiftHue, dimensionCanvas, dimensionCtx,
-      fractalOffscreen, fractalOffCtx
-    });
-    effectMode = liveState.effectMode;
-    fractalMode = liveState.fractalMode;
-    fractalDimension = liveState.fractalDimension;
-    shapeMode = liveState.shapeMode;
-    fractalFrame = liveState.fractalFrame;
-    fractalZoom = liveState.fractalZoom;
-    fractalZoomDirection = liveState.fractalZoomDirection;
-    fractalPanX = liveState.fractalPanX;
-    fractalPanY = liveState.fractalPanY;
-    fractalTargetX = liveState.fractalTargetX;
-    fractalTargetY = liveState.fractalTargetY;
-    fractalRot = liveState.fractalRot;
-    fractalLastCameraTime = liveState.fractalLastCameraTime;
-    tesseractAngle = liveState.tesseractAngle;
-    shiftHue = liveState.shiftHue;
-    dimensionCanvas = liveState.dimensionCanvas;
-    dimensionCtx = liveState.dimensionCtx;
-    fractalOffscreen = liveState.fractalOffscreen;
-    fractalOffCtx = liveState.fractalOffCtx;
   }
 
   function buildAutoEffectPlaylist() {
@@ -2506,9 +2446,6 @@
 
   function renderEffectTransition(ctx, w, h) {
     if (!effectTransitionActive || !effectTransitionCanvas) return;
-    // Перерисовываем предыдущий эффект на каждом кадре: он не замирает,
-    // а действительно продолжает двигаться под новой сценой.
-    renderPreviousEffectFrame();
     const progress = Math.min(1, (performance.now() - effectTransitionStarted) / AUTO_EFFECT_FADE);
     // Старая сцена плавно уходит, пока новая уже продолжает жить под ней.
     ctx.save();
@@ -2518,7 +2455,6 @@
     ctx.restore();
     if (progress >= 1) {
       effectTransitionActive = false;
-      effectTransitionScene = null;
       effectTransitionCanvas.width = 1;
       effectTransitionCanvas.height = 1;
     }
