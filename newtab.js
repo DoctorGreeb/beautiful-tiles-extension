@@ -169,6 +169,120 @@
     });
   }
 
+
+  // Экспортируем пользовательские данные в автономный JSON-файл.
+  async function exportBackup() {
+    try {
+      const localData = await new Promise(resolve =>
+        chrome.storage.local.get(['beautiful_tiles_theme', 'spotify_embed'], resolve)
+      );
+      const localPreferences = {};
+      // Сохраняем настройки визуализатора, которые приложение хранит в localStorage.
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('gmt_')) localPreferences[key] = localStorage.getItem(key);
+      }
+
+      const backup = {
+        format: 'greeb-music-tiles-backup',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        tiles: tiles,
+        theme: localData.beautiful_tiles_theme || 'shift',
+        spotifyEmbed: localData.spotify_embed || null,
+        localPreferences: localPreferences
+      };
+
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'greeb-music-tiles-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      alert('Не удалось создать резервную копию: ' + error.message);
+    }
+  }
+
+  // Импорт заменяет текущий список плиток данными из выбранной резервной копии.
+  async function importBackup(file) {
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed || parsed.format !== 'greeb-music-tiles-backup' ||
+          !Array.isArray(parsed.tiles) || parsed.tiles.length > 5000) {
+        throw new Error('Файл не является резервной копией Greeb Music Tiles.');
+      }
+
+      const importedTiles = parsed.tiles.map(tile => {
+        if (!tile || typeof tile !== 'object' || typeof tile.title !== 'string' ||
+            typeof tile.url !== 'string') return null;
+        let normalizedUrl;
+        try { normalizedUrl = normalizeTileUrl(tile.url); } catch { return null; }
+        return {
+          id: typeof tile.id === 'string' && tile.id ? tile.id : generateId(),
+          title: tile.title.slice(0, 200),
+          url: normalizedUrl,
+          customImage: typeof tile.customImage === 'string' && tile.customImage.startsWith('data:image/')
+            ? tile.customImage : null
+        };
+      }).filter(Boolean);
+
+      if (parsed.tiles.length && !importedTiles.length) {
+        throw new Error('В файле не найдено ни одной корректной плитки.');
+      }
+      if (!confirm('Импорт заменит текущие плитки (' + tiles.length +
+          ') данными из файла (' + importedTiles.length + '). Продолжить?')) return;
+
+      tiles = importedTiles;
+      const localData = {};
+      if (typeof parsed.theme === 'string' &&
+          ['dark','light','midnight','aurora','warm','contrast','neon','ice','blood','shift'].includes(parsed.theme)) {
+        localData.beautiful_tiles_theme = parsed.theme;
+      }
+      if (typeof parsed.spotifyEmbed === 'string' && toSpotifyEmbed(parsed.spotifyEmbed)) {
+        localData.spotify_embed = toSpotifyEmbed(parsed.spotifyEmbed);
+        pendingSpotifyUrl = localData.spotify_embed;
+      }
+
+      // Сначала сохраняем плитки локально — импорт не зависит от доступности Chrome Sync.
+      await new Promise(resolve => chrome.storage.local.set({
+        beautiful_tiles: tiles,
+        ...localData
+      }, resolve));
+
+      if (parsed.localPreferences && typeof parsed.localPreferences === 'object') {
+        Object.entries(parsed.localPreferences).forEach(([key, value]) => {
+          if (key.startsWith('gmt_') && typeof value === 'string') localStorage.setItem(key, value);
+        });
+      }
+      if (localData.beautiful_tiles_theme) loadTheme();
+      if (localData.spotify_embed) loadSpotifyEntity(localData.spotify_embed);
+
+      // Пытаемся обновить Chrome Sync, но локальный импорт уже сохранён даже при ошибке Sync.
+      saveTiles().catch(() => {});
+      renderTiles();
+      alert('Импорт завершён. Восстановлено плиток: ' + importedTiles.length + '.');
+    } catch (error) {
+      alert('Не удалось импортировать файл: ' + error.message);
+    }
+  }
+
+  const exportBackupBtn = document.getElementById('exportBackupBtn');
+  const importBackupBtn = document.getElementById('importBackupBtn');
+  const importBackupFile = document.getElementById('importBackupFile');
+  if (exportBackupBtn) exportBackupBtn.addEventListener('click', exportBackup);
+  if (importBackupBtn && importBackupFile) {
+    importBackupBtn.addEventListener('click', () => importBackupFile.click());
+    importBackupFile.addEventListener('change', function(event) {
+      importBackup(event.target.files && event.target.files[0]);
+      event.target.value = '';
+    });
+  }
+
   function loadTheme() {
     chrome.storage.local.get([THEME_KEY], result => {
       const theme = result[THEME_KEY] || 'shift';
