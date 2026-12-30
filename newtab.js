@@ -302,7 +302,7 @@
         list.innerHTML = '<div class="bm-empty">Не удалось загрузить историю. Проверь разрешение истории в расширении.</div>';
         return;
       }
-      const visits = (items || []).filter(item => item.url && /^https?:\\/\\//i.test(item.url));
+      const visits = (items || []).filter(item => item.url && /^https?:\/\//i.test(item.url));
       visits.sort((a, b) => (b.lastVisitTime || 0) - (a.lastVisitTime || 0));
       renderPickerItems(visits, query);
     });
