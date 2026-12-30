@@ -1540,3 +1540,9 @@ html[data-theme] #themeFlyout .theme-btn:hover {
 body.tiles-reordering,body.tiles-reordering *{cursor:grabbing!important}
 body.tiles-reordering .tile:not(.is-dragging){transition:transform .22s cubic-bezier(.2,.8,.2,1),filter .22s ease}
 @media(prefers-reduced-motion:reduce){.tile.is-dragging{transition:none!important}}
+
+
+/* Compact productivity widgets. */
+.widget-tile .widget-main{font-variant-numeric:tabular-nums}
+.widget-tile[data-widget-id] .widget-weather-icon{min-height:1.15em}
+.widget-tile .widget-sub{max-height:2.5em}
