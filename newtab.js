@@ -327,7 +327,7 @@
   let bassSmooth = 0, midSmooth = 0, trebleSmooth = 0, beatPulse = 0, bassPrevious = 0;
   let energyPrevious = 0, lastBeatAt = 0;
   let tesseractAngle = 0;
-  const ALLOWED_FRACTALS = ['sierpinski','koch','dragon','fern','tree','spiral','pythagoras','carpet','square_spiral','hilbert','vicsek','gosper','newton','tricorn','clifford'];
+  const ALLOWED_FRACTALS = ['sierpinski','koch','dragon','fern','tree','spiral','pythagoras','carpet','square_spiral','hilbert','vicsek','gosper','newton','tricorn','clifford','phoenix','dejong','ikeda'];
   let fractalMode = ALLOWED_FRACTALS.includes(localStorage.getItem('gmt_fractal')) ? localStorage.getItem('gmt_fractal') : 'sierpinski';
   // Режим размерности применяется к самому изображению фрактала: 2D, объёмная 3D-экструзия или 4D-срезы.
   let fractalDimension = ['2d', '3d', '4d', '5d', '6d'].includes(localStorage.getItem('gmt_dimension')) ? localStorage.getItem('gmt_dimension') : '2d';
@@ -501,7 +501,7 @@
     const kick = Math.min(1, beatPulse * vizParams.pulse);
     const zoomRate = (0.32 + bass * 0.28 + kick * 0.45) * Math.max(0.1, vizParams.zoomSpeed);
     // Квадратные фракталы получают более широкий диапазон: 1x → 60x → 1x.
-    const zoomLimit = (type === 'pythagoras' || type === 'carpet' || type === 'square_spiral' || type === 'hilbert' || type === 'vicsek' || type === 'gosper' || type === 'clifford') ? 60 : 30;
+    const zoomLimit = (type === 'pythagoras' || type === 'carpet' || type === 'square_spiral' || type === 'hilbert' || type === 'vicsek' || type === 'gosper' || type === 'clifford' || type === 'dejong' || type === 'ikeda') ? 60 : 30;
     fractalZoom *= Math.exp(fractalZoomDirection * zoomRate * dt);
     if (fractalZoom >= zoomLimit) { fractalZoom = zoomLimit; fractalZoomDirection = -1; }
     else if (fractalZoom <= 1) { fractalZoom = 1; fractalZoomDirection = 1; }
@@ -741,6 +741,112 @@
     ctx.stroke(); ctx.globalAlpha = 1;
   }
 
+
+
+  // Фрактал Феникса: z(n+1)=z(n)^2+c+p*z(n-1).
+  // Память предыдущего состояния создаёт характерные перистые спиральные границы.
+  function drawPhoenixFractal(ctx, w, h, time) {
+    const cw = Math.max(190, Math.min(500, (w * 0.4) | 0));
+    const ch = Math.max(150, Math.min(380, (h * 0.4) | 0));
+    if (!fractalOffscreen || fractalOffscreen.width !== cw || fractalOffscreen.height !== ch) {
+      fractalOffscreen = document.createElement('canvas');
+      fractalOffscreen.width = cw; fractalOffscreen.height = ch;
+      fractalOffCtx = fractalOffscreen.getContext('2d', { alpha: true });
+    }
+    const image = fractalOffCtx.createImageData(cw, ch), data = image.data;
+    const maxIter = Math.floor(30 + vizParams.complexity * 26 + bassSmooth * 10);
+    const zoom = Math.pow(fractalZoom, 0.16), span = 2.15 / zoom;
+    const aspect = cw / ch;
+    const cr = -0.5 + Math.sin(time * 0.13) * 0.045;
+    const ci = 0.02 + Math.cos(time * 0.11) * 0.035;
+    const pr = -0.5 + Math.sin(time * 0.09) * 0.035;
+    const pi = Math.cos(time * 0.1) * 0.025;
+    for (let py=0; py<ch; py++) for (let px=0; px<cw; px++) {
+      const x0=((px/cw)-0.5)*2*span*aspect, y0=((py/ch)-0.5)*2*span;
+      let x=x0, y=y0, oldX=0, oldY=0, iter=0, mag=0;
+      while(iter<maxIter && (mag=x*x+y*y)<64) {
+        const nx=x*x-y*y+cr+pr*oldX-pi*oldY;
+        const ny=2*x*y+ci+pr*oldY+pi*oldX;
+        oldX=x; oldY=y; x=nx; y=ny; iter++;
+      }
+      const i=(py*cw+px)*4;
+      if(iter===maxIter){data[i]=4;data[i+1]=7;data[i+2]=18;data[i+3]=255;}
+      else {
+        const smooth=iter+1-Math.log2(Math.max(1,Math.log2(Math.sqrt(Math.max(1,mag)))));
+        const wave=0.5+0.5*Math.sin(smooth*0.42-time*1.8);
+        data[i]=Math.min(255,24+smooth*4+wave*85);
+        data[i+1]=Math.min(255,38+smooth*2.4+midSmooth*80);
+        data[i+2]=Math.min(255,95+wave*140+trebleSmooth*65);
+        data[i+3]=255;
+      }
+    }
+    fractalOffCtx.putImageData(image,0,0);
+    ctx.save();ctx.globalAlpha=Math.min(1,(0.88+beatPulse*0.12)*vizParams.brightness);
+    ctx.drawImage(fractalOffscreen,0,0,w,h);ctx.restore();
+  }
+
+  // Аттрактор Де Йонга: непрерывное отображение плоскости в себя.
+  // Траектория проходит миллионы близких орбит и постепенно проявляет тонкую геометрию.
+  function drawDeJongAttractor(ctx,w,h,time,c1,c2) {
+    const beat=Math.min(1,bassSmooth*vizParams.sens+beatPulse*vizParams.pulse);
+    const a=1.4+Math.sin(time*0.17)*0.22, b=-2.3+Math.cos(time*0.13)*0.18;
+    const c=2.4+Math.sin(time*0.11+1)*0.2, d=-2.1+Math.cos(time*0.19)*0.18;
+    const count=Math.floor(42000*vizParams.density);
+    let x=0.1,y=0.1;
+    const points=new Float32Array(count*2);
+    let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+    for(let i=0;i<count;i++){
+      const nx=Math.sin(a*y)-Math.cos(b*x);
+      const ny=Math.sin(c*x)-Math.cos(d*y);
+      x=nx;y=ny;points[i*2]=x;points[i*2+1]=y;
+      if(i>40){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
+    }
+    const spanX=Math.max(0.001,maxX-minX),spanY=Math.max(0.001,maxY-minY);
+    const scale=Math.min(w*0.82/spanX,h*0.82/spanY)*(1+beat*0.025);
+    ctx.save();ctx.translate(w/2,h/2);ctx.rotate(fractalRot*0.5+time*0.025);
+    ctx.scale(Math.pow(fractalZoom,0.12),Math.pow(fractalZoom,0.12));
+    ctx.globalCompositeOperation='lighter';
+    for(let i=45;i<count;i+=2){
+      const px=(points[i*2]-(minX+maxX)/2)*scale;
+      const py=(points[i*2+1]-(minY+maxY)/2)*scale;
+      ctx.fillStyle=(i%7<3)?c1:c2;
+      ctx.globalAlpha=0.12+0.16*(0.5+0.5*Math.sin(time*2+i*0.0007))+beat*0.08;
+      ctx.fillRect(px,py,1.15+beat,1.15+beat);
+    }
+    ctx.restore();ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+  }
+
+  // Аттрактор Икеды — дискретная нелинейная система с вращением,
+  // зависящим от расстояния до центра: t = 0.4 - 6/(1+x²+y²).
+  function drawIkedaAttractor(ctx,w,h,time,c1,c2) {
+    const beat=Math.min(1,bassSmooth*vizParams.sens+beatPulse*vizParams.pulse);
+    const u=0.88+Math.sin(time*0.12)*0.035+beat*0.012;
+    const count=Math.floor(52000*vizParams.density);
+    let x=0.12,y=0.08;
+    const points=new Float32Array(count*2);
+    let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+    for(let i=0;i<count;i++){
+      const t=0.4-6/(1+x*x+y*y);
+      const ct=Math.cos(t),st=Math.sin(t);
+      const nx=1+u*(x*ct-y*st),ny=u*(x*st+y*ct);
+      x=nx;y=ny;points[i*2]=x;points[i*2+1]=y;
+      if(i>80){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
+    }
+    const spanX=Math.max(0.001,maxX-minX),spanY=Math.max(0.001,maxY-minY);
+    const scale=Math.min(w*0.84/spanX,h*0.84/spanY);
+    ctx.save();ctx.translate(w/2,h/2);ctx.rotate(-fractalRot*0.42+time*0.018);
+    ctx.scale(Math.pow(fractalZoom,0.12)*(1+beat*0.02),Math.pow(fractalZoom,0.12)*(1+beat*0.02));
+    ctx.globalCompositeOperation='lighter';
+    for(let i=85;i<count;i+=2){
+      const px=(points[i*2]-(minX+maxX)/2)*scale;
+      const py=(points[i*2+1]-(minY+maxY)/2)*scale;
+      const hue=(i*0.013+time*24)%360;
+      ctx.fillStyle='hsl('+hue+',90%,65%)';
+      ctx.globalAlpha=0.1+0.18*(0.5+0.5*Math.sin(i*0.002-time*2))+beat*0.08;
+      ctx.fillRect(px,py,1.1+beat,1.1+beat);
+    }
+    ctx.restore();ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+  }
 
   // Фрактал Ньютона для z³ - 1.
   // Каждый пиксель показывает, к какому из трёх комплексных корней
@@ -1206,16 +1312,7 @@
     c.drawImage(source, -s/2, -s/2, s, s);
     c.filter='none';
     c.restore();
-    // Лёгкий движущийся блик подчёркивает отдельную живую поверхность грани.
-    const glow=c.createLinearGradient(
-      (Math.sin(time*0.7+phase)+1)*s*0.5,0,
-      (Math.cos(time*0.7+phase)+1)*s*0.5,s
-    );
-    glow.addColorStop(0,'rgba(255,255,255,0)');
-    glow.addColorStop(0.5,'rgba(255,255,255,'+(0.035+beat*0.07)+')');
-    glow.addColorStop(1,'rgba(255,255,255,0)');
-    c.fillStyle=glow;
-    c.fillRect(0,0,s,s);
+    // Белый движущийся блик удалён: поверхность грани сохраняет чистые цвета текстуры.
   }
 
   // Превращает уже нарисованный фрактал в объёмную композицию.
@@ -1268,7 +1365,7 @@
         ctx.lineWidth=Math.max(1.5,Math.min(w,h)*0.0025);
         ctx.globalAlpha=0.78+beat*0.2;
         ctx.shadowColor=faceIndex%2?c2:c1;
-        ctx.shadowBlur=14+beat*18;
+        ctx.shadowBlur=0;
         ctx.stroke();
         ctx.restore();
       });
@@ -1392,7 +1489,10 @@
     ctx.scale(beatScale, beatScale);
     ctx.translate(-w * 0.5, -h * 0.5);
 
-    if (fractalMode === 'newton') drawNewtonFractal(ctx, w, h, time);
+    if (fractalMode === 'phoenix') drawPhoenixFractal(ctx, w, h, time);
+    else if (fractalMode === 'dejong') drawDeJongAttractor(ctx, w, h, time, c1, c2);
+    else if (fractalMode === 'ikeda') drawIkedaAttractor(ctx, w, h, time, c1, c2);
+    else if (fractalMode === 'newton') drawNewtonFractal(ctx, w, h, time);
     else if (fractalMode === 'tricorn') drawTricorn(ctx, w, h, time);
     else if (fractalMode === 'clifford') drawCliffordAttractor(ctx, w, h, time, c1, c2);
     else if (fractalMode === 'mandelbrot') drawMandelbrotFamily(ctx, w, h, 'mandelbrot', time);
