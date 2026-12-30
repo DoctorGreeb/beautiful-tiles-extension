@@ -325,6 +325,7 @@
   let animId = null;
   let audioCtx = null, analyser = null, freqData = null, timeData = null, mediaStream = null;
   let bassSmooth = 0, midSmooth = 0, trebleSmooth = 0, beatPulse = 0, bassPrevious = 0;
+  let energyPrevious = 0, lastBeatAt = 0;
   let tesseractAngle = 0;
   let fractalMode = localStorage.getItem('gmt_fractal') || 'mandelbrot';
   let shapeMode = localStorage.getItem('gmt_shape') || 'tesseract';
@@ -464,12 +465,17 @@
     }
     energy = Math.sqrt(energy / timeData.length);
     const bassRise = bass - bassPrevious;
+    const energyRise = energy - energyPrevious;
     bassPrevious = bass;
-    // Trigger on either a strong waveform transient or a clear bass onset.
-    if (energy > 0.09 + bassSmooth * 0.12 || (bass > 0.08 && bassRise > 0.018)) {
-      beatPulse = Math.min(1, beatPulse + 0.55);
+    energyPrevious = energy;
+    const now = performance.now();
+    // Detect a fresh transient rather than retriggering on every frame of a loud sound.
+    const beatOnset = (energy > 0.065 && energyRise > 0.007) || (bass > 0.08 && bassRise > 0.018);
+    if (beatOnset && now - lastBeatAt > 115) {
+      beatPulse = Math.max(beatPulse, 0.72);
+      lastBeatAt = now;
     } else {
-      beatPulse *= 0.86;
+      beatPulse *= 0.91;
     }
     const dot = document.getElementById('audioStatus');
     if (dot && analyser) {
@@ -621,7 +627,8 @@
     ctx.rotate(fractalRot * 0.4);
     const sc = 1 + Math.min(2, Math.log10(fractalZoom + 1) * 0.2) + bassSmooth * 0.2;
     ctx.scale(sc, sc);
-    applyProceduralZoom(ctx, 0, w * 0.4 * 0.288675);
+    // The first Koch peak lies at y = 0.8w / (2√3).
+    applyProceduralZoom(ctx, 0, w * 0.8 * 0.288675);
     ctx.strokeStyle = c1; ctx.globalAlpha = 0.65; ctx.lineWidth = 1;
     const kochDepth = Math.min(7, 4 + Math.floor(Math.log10(fractalZoom + 1) * 0.55));
     ctx.beginPath(); koch(-w * 0.4, 0, w * 0.4, 0, kochDepth); ctx.stroke();
@@ -635,7 +642,8 @@
     ctx.rotate(fractalRot);
     const sc = (0.8 + bassSmooth * 0.4) * (1 + Math.min(1.5, Math.log10(fractalZoom + 1) * 0.12));
     ctx.scale(sc, sc);
-    applyProceduralZoom(ctx, 0, 0);
+    // Follow the actual starting vertex of the dragon curve.
+    applyProceduralZoom(ctx, -w * 0.1, 0);
     let x = -w * 0.1, y = 0, a = 0;
     const step = Math.min(w, h) * 0.007;
     let seq = [1];
@@ -657,7 +665,8 @@
     ctx.rotate(Math.sin(fractalRot) * 0.3);
     const sc = (1 + bassSmooth * 0.35) * (1 + Math.min(1.2, Math.log10(fractalZoom + 1) * 0.1));
     ctx.scale(sc, sc);
-    applyProceduralZoom(ctx, 0, -h * 0.4);
+    // Track the main fern stem, not empty space above its point cloud.
+    applyProceduralZoom(ctx, 0, -h * 0.45);
     let x = 0, y = 0;
     for (let i = 0; i < Math.floor(9000 * vizParams.density); i++) {
       const r = Math.random();
@@ -746,9 +755,16 @@
     updateFractalCamera(fractalMode);
     const bassKick = Math.min(1, bassSmooth * vizParams.sens);
     const hitKick = Math.min(1, beatPulse * vizParams.pulse);
-    const beatScale = 1 + bassKick * 0.018 + hitKick * 0.075;
+    // Gentle, eased beat movement: a soft bass swell plus a short, rounded kick.
+    const hitEase = hitKick * hitKick * (3 - 2 * hitKick);
+    const beatScale = 1 + bassKick * 0.012 + hitEase * 0.032;
+    const beatTurn = Math.sin(time * 2.1) * hitEase * 0.0014;
+    const beatX = Math.sin(time * 2.7) * hitEase * 1.4;
+    const beatY = Math.cos(time * 2.2) * hitEase * 1.1;
     ctx.save();
     ctx.translate(w * 0.5, h * 0.5);
+    ctx.rotate(beatTurn);
+    ctx.translate(beatX, beatY);
     ctx.scale(beatScale, beatScale);
     ctx.translate(-w * 0.5, -h * 0.5);
 
@@ -773,19 +789,42 @@
       drawFractalBranch(ctx, w * 0.25, -h * 0.05, -Math.PI / 2 + 0.4, baseLen * 0.7, 0, maxDepth - 1, c2, c1);
       ctx.restore();
     } else if (fractalMode === 'spiral') {
-        ctx.save();
+      ctx.save();
       ctx.translate(w * 0.5, h * 0.5);
       applyProceduralZoom(ctx, 0, 0);
-      ctx.strokeStyle = c1; ctx.globalAlpha = 0.5; ctx.lineWidth = 1.5;
+      const points = 1900;
+      const maxRadius = Math.hypot(w, h) * 0.78;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = c1;
+      ctx.globalAlpha = 0.72;
+      ctx.lineWidth = Math.max(1.2, Math.min(2.4, Math.min(w, h) * 0.0025));
       ctx.beginPath();
-      for (let i = 0; i < 360; i++) {
-        const a = i * 0.15 + time * (1.5 + bassSmooth) + fractalRot;
-        const r = i * 0.35 * pulse;
+      for (let i = 0; i < points; i++) {
+        const progress = i / (points - 1);
+        const a = i * 0.095 + time * (0.55 + bassSmooth * 0.35) + fractalRot;
+        const r = progress * maxRadius * (1 + beatPulse * 0.025);
         const x = Math.cos(a) * r;
-        const y = Math.sin(a) * r * 0.7;
+        const y = Math.sin(a) * r * 0.82;
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
-      ctx.stroke(); ctx.restore(); ctx.globalAlpha = 1;
+      ctx.stroke();
+      // A faint counter-rotating inner ribbon gives the full-screen spiral depth.
+      ctx.strokeStyle = c2;
+      ctx.globalAlpha = 0.28;
+      ctx.lineWidth = Math.max(0.8, Math.min(1.5, Math.min(w, h) * 0.0015));
+      ctx.beginPath();
+      for (let i = 0; i < points; i++) {
+        const progress = i / (points - 1);
+        const a = -i * 0.082 - time * 0.32 - fractalRot * 0.6;
+        const r = progress * maxRadius * 0.88;
+        const x = Math.cos(a) * r;
+        const y = Math.sin(a) * r * 0.82;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+      ctx.globalAlpha = 1;
     }
     ctx.restore();
 
