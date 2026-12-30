@@ -156,9 +156,9 @@ async function showHead(detail) {
   const icon = detail && detail.icon;
   if (!icon) return;
   activeIcon = icon;
-  ensureRenderer();
 
   try {
+    ensureRenderer();
     const base = await loadModel();
     // Если курсор уже ушёл с плитки, не показываем запоздавшую модель.
     if (!icon.isConnected || activeIcon !== icon) return;
