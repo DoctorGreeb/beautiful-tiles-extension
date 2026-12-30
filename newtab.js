@@ -1,8 +1,12 @@
 (() => {
   const STORAGE_KEY = 'beautiful_tiles';
   const THEME_KEY = 'beautiful_tiles_theme';
+  const WIDGETS_KEY = 'greeb_widgets';
 
   let tiles = [];
+  let widgets = [];
+  let contextWidgetId = null;
+  let widgetClockTimer = null;
   let editingId = null;
   let contextTileId = null;
   let currentCustomImage = null;
@@ -188,6 +192,7 @@
         version: 1,
         exportedAt: new Date().toISOString(),
         tiles: tiles,
+        widgets: widgets,
         theme: localData.beautiful_tiles_theme || 'shift',
         spotifyEmbed: localData.spotify_embed || null,
         localPreferences: localPreferences
@@ -238,6 +243,9 @@
           ') данными из файла (' + importedTiles.length + '). Продолжить?')) return;
 
       tiles = importedTiles;
+      widgets = Array.isArray(parsed.widgets) ? parsed.widgets.filter(widget =>
+        widget && typeof widget.id === 'string' && ['weather','clock','calendar'].includes(widget.type)
+      ).map(widget => ({ id: widget.id, type: widget.type, location: typeof widget.location === 'string' ? widget.location.slice(0,100) : '' })) : [];
       const localData = {};
       if (typeof parsed.theme === 'string' &&
           ['dark','light','midnight','aurora','warm','contrast','neon','ice','blood','shift'].includes(parsed.theme)) {
@@ -251,6 +259,7 @@
       // Сначала сохраняем плитки локально — импорт не зависит от доступности Chrome Sync.
       await new Promise(resolve => chrome.storage.local.set({
         beautiful_tiles: tiles,
+        [WIDGETS_KEY]: widgets,
         ...localData
       }, resolve));
 
@@ -265,7 +274,7 @@
       // Пытаемся обновить Chrome Sync, но локальный импорт уже сохранён даже при ошибке Sync.
       saveTiles().catch(() => {});
       renderTiles();
-      alert('Импорт завершён. Восстановлено плиток: ' + importedTiles.length + '.');
+      alert('Импорт завершён. Восстановлено плиток: ' + importedTiles.length + ', виджетов: ' + widgets.length + '.');
     } catch (error) {
       alert('Не удалось импортировать файл: ' + error.message);
     }
@@ -304,6 +313,7 @@
   function renderTiles() {
     if (!container) return;
     container.innerHTML = '';
+    if (widgetClockTimer) clearInterval(widgetClockTimer);
     tiles.forEach((tile, index) => {
       const el = document.createElement('div');
       el.className = 'tile';
@@ -367,6 +377,8 @@
       el.addEventListener('contextmenu', (e) => { e.preventDefault(); showContextMenu(e.clientX, e.clientY, tile.id); });
       container.appendChild(el);
     });
+    widgets.forEach(widget => renderWidgetTile(widget));
+    if (widgets.length) widgetClockTimer = setInterval(updateLiveWidgets, 1000);
     const addTile = document.createElement('div');
     addTile.className = 'tile tile-add add-tile';
     addTile.innerHTML = '<div class="tile-icon"></div><div class="tile-title">Добавить</div>';
@@ -374,8 +386,11 @@
     container.appendChild(addTile);
   }
 
-  function showContextMenu(x, y, tileId) {
+  function showContextMenu(x, y, tileId, widgetId) {
     contextTileId = tileId;
+    contextWidgetId = widgetId || null;
+    const locationAction = contextMenu.querySelector('[data-action="change-location"]');
+    if (locationAction) locationAction.hidden = !contextWidgetId;
     contextMenu.style.left = x + 'px';
     contextMenu.style.top = y + 'px';
     contextMenu.classList.add('open');
@@ -383,13 +398,30 @@
   function hideContextMenu() {
     contextMenu.classList.remove('open');
     contextTileId = null;
+    contextWidgetId = null;
   }
 
   contextMenu && contextMenu.addEventListener('click', (e) => {
     const btn = e.target.closest('button');
     if (!btn || !contextTileId) return;
     const action = btn.dataset.action;
+    const widget = contextWidgetId ? widgets.find(item => item.id === contextWidgetId) : null;
     const tile = tiles.find(t => t.id === contextTileId);
+    if (action === 'delete' && widget) {
+      widgets = widgets.filter(item => item.id !== widget.id);
+      hideContextMenu();
+      chrome.storage.local.set({ [WIDGETS_KEY]: widgets }, () => renderTiles());
+      return;
+    }
+    if (action === 'change-location' && widget && widget.type === 'weather') {
+      hideContextMenu();
+      const city = prompt('Город для погоды:', widget.location || '');
+      if (city === null) return;
+      widget.location = city.trim();
+      chrome.storage.local.set({ [WIDGETS_KEY]: widgets });
+      renderTiles();
+      return;
+    }
     hideContextMenu();
     if (!tile) return;
     if (action === 'edit') openModal(tile);
@@ -411,7 +443,8 @@
   function openModal(tile, focusImage) {
     editingId = tile ? tile.id : null;
     currentCustomImage = (tile && tile.customImage) || null;
-    modalTitle.textContent = tile ? 'Редактировать' : 'Добавить плитку';
+    modalTitle.textContent = tile ? 'Редактировать' : 'Добавить';
+    setAddTab('tile');
     tileTitleInput.value = (tile && tile.title) || '';
     tileUrlInput.value = (tile && tile.url) || '';
     if (currentCustomImage) {
@@ -493,6 +526,145 @@
     renderTiles();
     closeModal();
   });
+
+  function setAddTab(tab) {
+    document.querySelectorAll('[data-add-tab]').forEach(button => {
+      const active = button.dataset.addTab === tab;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-add-panel]').forEach(panel => {
+      panel.hidden = panel.dataset.addPanel !== tab;
+    });
+    const title = document.getElementById('modalTitle');
+    if (title) title.textContent = tab === 'widget' ? 'Добавить виджет' : (editingId ? 'Редактировать' : 'Добавить плитку');
+  }
+  document.querySelectorAll('[data-add-tab]').forEach(button => button.addEventListener('click', () => setAddTab(button.dataset.addTab)));
+
+  async function addWidget(type) {
+    const widget = { id: generateId(), type, location: '' };
+    widgets.push(widget);
+    await new Promise(resolve => chrome.storage.local.set({ [WIDGETS_KEY]: widgets }, resolve));
+    closeModal();
+    renderTiles();
+    if (type === 'weather') locateWeatherWidget(widget);
+  }
+  document.querySelectorAll('[data-widget-type]').forEach(button => {
+    button.addEventListener('click', () => addWidget(button.dataset.widgetType));
+  });
+
+  function renderWidgetTile(widget) {
+    const el = document.createElement('div');
+    el.className = 'tile widget-tile';
+    el.dataset.widgetId = widget.id;
+    const icon = document.createElement('div');
+    icon.className = 'tile-icon';
+    icon.innerHTML = '<div class="widget-weather-icon"></div><div class="widget-main"></div><div class="widget-sub"></div>';
+    const title = document.createElement('div');
+    title.className = 'tile-title';
+    title.textContent = widget.type === 'weather' ? 'Погода' : widget.type === 'clock' ? 'Часы' : 'Календарь';
+    el.append(icon, title);
+    el.addEventListener('contextmenu', event => {
+      event.preventDefault();
+      showContextMenu(event.clientX, event.clientY, null, widget.id);
+    });
+    el.addEventListener('click', () => {
+      if (widget.type === 'weather' && !widget.location) {
+        const city = prompt('Город для погоды:', '');
+        if (city && city.trim()) {
+          widget.location = city.trim();
+          chrome.storage.local.set({ [WIDGETS_KEY]: widgets });
+          refreshWeatherTile(el, widget);
+        }
+      }
+    });
+    container.appendChild(el);
+    updateWidgetTile(el, widget);
+    if (widget.type === 'weather') refreshWeatherTile(el, widget);
+  }
+
+  function updateWidgetTile(el, widget) {
+    const main = el.querySelector('.widget-main');
+    const sub = el.querySelector('.widget-sub');
+    const symbol = el.querySelector('.widget-weather-icon');
+    if (!main || !sub) return;
+    const now = new Date();
+    if (widget.type === 'clock') {
+      main.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      sub.textContent = now.toLocaleDateString([], { weekday: 'short' });
+    } else if (widget.type === 'calendar') {
+      main.textContent = now.toLocaleDateString([], { day: 'numeric', month: 'short' });
+      sub.textContent = now.toLocaleDateString([], { weekday: 'long', year: 'numeric' });
+    } else if (!widget.location) {
+      symbol.textContent = '🌍'; main.textContent = 'Выбери город'; sub.textContent = 'ПКМ → Изменить город';
+      el.classList.add('weather-error');
+    }
+  }
+
+  function updateLiveWidgets() {
+    container.querySelectorAll('.widget-tile').forEach(el => {
+      const widget = widgets.find(item => item.id === el.dataset.widgetId);
+      if (widget && widget.type !== 'weather') updateWidgetTile(el, widget);
+    });
+  }
+
+  function locateWeatherWidget(widget) {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(async position => {
+      try {
+        const { latitude, longitude } = position.coords;
+        const response = await fetch('https://geocoding-api.open-meteo.com/v1/reverse?latitude=' + latitude + '&longitude=' + longitude + '&language=ru&format=json');
+        const data = await response.json();
+        const place = data.results && data.results[0];
+        if (place) {
+          widget.location = [place.name, place.admin1].filter(Boolean).join(', ');
+          widget.latitude = latitude;
+          widget.longitude = longitude;
+          await new Promise(resolve => chrome.storage.local.set({ [WIDGETS_KEY]: widgets }, resolve));
+          renderTiles();
+        }
+      } catch (error) { console.warn('[Greeb] Could not resolve weather location:', error); }
+    }, () => {
+      const city = prompt('Не удалось определить местоположение. Введи город для погоды:', '');
+      if (city && city.trim()) {
+        widget.location = city.trim();
+        chrome.storage.local.set({ [WIDGETS_KEY]: widgets }, () => renderTiles());
+      }
+    }, { timeout: 8000, maximumAge: 15 * 60 * 1000 });
+  }
+
+  async function refreshWeatherTile(el, widget) {
+    const main = el.querySelector('.widget-main');
+    const sub = el.querySelector('.widget-sub');
+    const symbol = el.querySelector('.widget-weather-icon');
+    if (!widget.location) return;
+    el.classList.add('loading');
+    main.textContent = 'Загрузка…'; sub.textContent = widget.location;
+    try {
+      let latitude = widget.latitude, longitude = widget.longitude;
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+        const geoResponse = await fetch('https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(widget.location) + '&count=1&language=ru&format=json');
+        const geo = await geoResponse.json();
+        if (!geo.results || !geo.results.length) throw new Error('Город не найден');
+        latitude = geo.results[0].latitude; longitude = geo.results[0].longitude;
+        widget.latitude = latitude; widget.longitude = longitude;
+        chrome.storage.local.set({ [WIDGETS_KEY]: widgets });
+      }
+      const response = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + latitude + '&longitude=' + longitude + '&current=temperature_2m,apparent_temperature,weather_code&timezone=auto');
+      const data = await response.json();
+      if (!data.current) throw new Error('Нет данных погоды');
+      const code = data.current.weather_code;
+      const weather = code === 0 ? ['☀️','Ясно'] : code <= 3 ? ['⛅','Облачно'] : code <= 48 ? ['🌫️','Туман'] : code <= 67 ? ['🌧️','Дождь'] : code <= 77 ? ['❄️','Снег'] : code <= 82 ? ['🌦️','Ливень'] : code <= 86 ? ['🌨️','Снегопад'] : code >= 95 ? ['⛈️','Гроза'] : ['🌥️','Переменная погода'];
+      symbol.textContent = weather[0];
+      main.textContent = Math.round(data.current.temperature_2m) + '°';
+      sub.textContent = widget.location + ' · ' + weather[1];
+      el.classList.remove('weather-error');
+    } catch (error) {
+      symbol.textContent = '🌍'; main.textContent = 'Нет данных'; sub.textContent = widget.location + ' · проверь город';
+      el.classList.add('weather-error');
+      console.warn('[Greeb] Weather widget:', error);
+    } finally { el.classList.remove('loading'); }
+  }
 
   function openBookmarksModal(forTileId) {
     bookmarksModal.dataset.forTile = forTileId || '';
@@ -3122,6 +3294,8 @@
   async function init() {
     loadTheme();
     await loadTiles();
+    const storedWidgets = await new Promise(resolve => chrome.storage.local.get([WIDGETS_KEY], result => resolve(result[WIDGETS_KEY] || [])));
+    widgets = Array.isArray(storedWidgets) ? storedWidgets.filter(widget => widget && widget.id && ['weather','clock','calendar'].includes(widget.type)) : [];
     renderTiles();
     startVisualizers();
   }
