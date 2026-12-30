@@ -1586,7 +1586,10 @@ body.tiles-reordering .tile:not(.is-dragging){transition:transform .22s cubic-be
   background: rgba(255,255,255,.045);
   color: #b8c0ce !important;
   -webkit-text-fill-color: #b8c0ce !important;
-  font: 700 10px/1.2 inherit;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
   cursor: pointer;
   transition: background .2s ease, color .2s ease, border-color .2s ease, box-shadow .2s ease;
 }
