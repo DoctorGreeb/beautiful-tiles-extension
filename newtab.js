@@ -3449,12 +3449,13 @@
     const w = canvas.width, h = canvas.height;
     const trail = vizParams.trail;
     const theme = document.documentElement.getAttribute('data-theme');
-    if (theme === 'light' || theme === 'ice') {
-      outputCtx.fillStyle = 'rgba(238,242,247,' + trail + ')';
-    } else {
-      outputCtx.fillStyle = 'rgba(5,5,10,' + trail + ')';
-    }
+    // Fade previous visualization pixels without painting an opaque backdrop.
+    // This keeps the independent fog canvas visible underneath every effect.
+    outputCtx.save();
+    outputCtx.globalCompositeOperation = 'destination-out';
+    outputCtx.fillStyle = 'rgba(0,0,0,' + trail + ')';
     outputCtx.fillRect(0, 0, w, h);
+    outputCtx.restore();
     const colors = getVizColors();
     const c1 = colors.c1, c2 = colors.c2;
     const time = performance.now() / 1000;
