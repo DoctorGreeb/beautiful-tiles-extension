@@ -49,7 +49,7 @@
   function getFaviconUrl(url, size = 128) {
     const domain = getDomain(url);
     if (!domain) return '';
-    return 'https://www.google.com/s2/favicons?domain=' + domain + '&sz=' + size;
+    return chrome.runtime.getURL('/_favicon/?pageUrl=' + encodeURIComponent(url) + '&size=' + size);
   }
 
   const SYNC_TILE_PREFIX = 'gmt_tile_';
