@@ -1781,7 +1781,7 @@
 
   // Отдельный режим процедурных эффектов. Все формы строятся математически
   // каждый кадр, без заранее подготовленных изображений.
-  const ALLOWED_EFFECTS = ['fractals','aurora','orbitals','plasma','attractor','interference','magnetic','mobius','gyroid','knot','voronoi','coral','hyperflower'];
+  const ALLOWED_EFFECTS = ['fractals','aurora','orbitals','plasma','attractor','interference','magnetic','mobius','gyroid','knot','voronoi','coral','hyperflower','klein','supernova','turbulence','quantum','harmonics','icefield'];
   let effectMode = ALLOWED_EFFECTS.includes(localStorage.getItem('gmt_effect'))
     ? localStorage.getItem('gmt_effect') : 'fractals';
 
@@ -2051,61 +2051,220 @@
         }
       }
     } else if (effectMode === 'coral') {
-      // Фрактальный коралл: ветви растут, закручиваются и отталкиваются импульсами.
-      const branches = 34 + Math.round(22 * vizParams.complexity);
-      const maxDepth = 5 + Math.round(2 * density);
+      // Космический коралл: одна объединённая геометрия вместо десятков дорогих
+      // размытых stroke-вызовов. Ветви растут почти до краёв экрана.
+      const branches = 22;
+      const depth = 7;
+      ctx.beginPath();
       for (let b = 0; b < branches; b++) {
-        const root = b / branches * Math.PI * 2 + time * 0.08;
-        let x = cx, y = cy;
-        let angle = root;
-        let length = Math.min(w, h) * (0.018 + bass * 0.008 + kick * 0.012);
-        ctx.beginPath();
+        const root = b / branches * Math.PI * 2 + time * 0.055;
+        let x = cx, y = cy, angle = root;
+        let length = 0.082 * (1 + bass * 0.18 + kick * 0.24);
         ctx.moveTo(x, y);
-        for (let depth = 0; depth < maxDepth; depth++) {
-          const bend = Math.sin(time * 0.8 + b * 1.7 + depth) * 0.18 + kick * Math.sin(root * 5 + depth) * 0.38;
-          angle += bend;
-          x += Math.cos(angle) * length;
-          y += Math.sin(angle) * length;
+        for (let d = 0; d < depth; d++) {
+          angle += Math.sin(time * 0.55 + b * 1.31 + d * 0.8) * 0.13 +
+            Math.sin(root * 4 + time * 0.22 + d) * (0.08 + kick * 0.22);
+          x += Math.cos(angle) * w * length;
+          y += Math.sin(angle) * h * length;
           ctx.lineTo(x, y);
-          length *= 0.76;
+          // Короткие боковые ответвления дают коралловую, а не звёздчатую структуру.
+          if (d < depth - 2) {
+            const side = angle + (d % 2 ? -1 : 1) * (0.75 + kick * 0.18);
+            const fork = length * 0.48;
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + Math.cos(side) * w * fork, y + Math.sin(side) * h * fork);
+            ctx.moveTo(x, y);
+          }
+          length *= 0.77;
         }
-        ctx.strokeStyle = b % 2 ? c1 : c2;
-        ctx.globalAlpha = 0.16 + kick * 0.22;
-        ctx.lineWidth = Math.max(1, (maxDepth - 1) * 0.65 - b / branches * 2);
-        ctx.shadowColor = b % 2 ? c1 : c2;
-        ctx.shadowBlur = 10 + kick * 20;
-        ctx.stroke();
+      }
+      ctx.strokeStyle = c1;
+      ctx.globalAlpha = 0.58 + kick * 0.18;
+      ctx.lineWidth = Math.max(1.2, h * 0.0017);
+      ctx.shadowColor = c2;
+      ctx.shadowBlur = 3 + kick * 5;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      // Светящиеся узлы на концах главных лучей.
+      for (let b = 0; b < branches; b++) {
+        const a = b / branches * Math.PI * 2 + time * 0.055;
+        const radiusX = w * 0.31 * (1 + bass * 0.08 + kick * 0.12);
+        const radiusY = h * 0.31 * (1 + bass * 0.08 + kick * 0.12);
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(a) * radiusX, cy + Math.sin(a) * radiusY, 2.2 + kick * 2, 0, Math.PI * 2);
+        ctx.fillStyle = b % 2 ? c1 : c2;
+        ctx.globalAlpha = 0.7;
+        ctx.fill();
       }
     } else if (effectMode === 'hyperflower') {
-      // Гиперцветок: суперформула Гопалая превращает лепестки в многослойную топологию.
-      const petals = 5 + Math.round(vizParams.complexity * 7);
-      const rings = 8;
-      const base = Math.min(w, h) * 0.19;
+      // Гиперцветок: нормализованная суперформула масштабируется отдельно
+      // по ширине и высоте, поэтому занимает почти весь экран при любом формате.
+      const rings = 9;
       for (let ring = 0; ring < rings; ring++) {
         const m = 3 + (ring % 5) + Math.round(mid * 2);
-        const n1 = 0.28 + ring * 0.09 + kick * 0.12;
+        const n1 = 0.42 + ring * 0.055 + kick * 0.08;
         const n2 = 1.1 + treble * 0.8;
         const n3 = 1.2 + bass * 0.9 + kick * 0.7;
         const phase = time * (0.12 + ring * 0.018) + ring * 0.45;
+        const ringScale = 0.48 + ring * 0.052;
         ctx.beginPath();
-        for (let i = 0; i <= 1600; i++) {
-          const a = i / 1600 * Math.PI * 2;
+        for (let i = 0; i <= 1200; i++) {
+          const a = i / 1200 * Math.PI * 2;
           const c = Math.pow(Math.abs(Math.cos(m * a / 4 + phase)), 2 / n2);
           const sn = Math.pow(Math.abs(Math.sin(m * a / 4 + phase)), 2 / n3);
-          const r = base * (0.32 + ring * 0.105) * Math.pow(c + sn, -1 / n1);
+          const raw = Math.pow(Math.max(0.08, c + sn), -1 / n1);
+          const radial = Math.max(0.42, Math.min(1.18, raw));
           const twist = a + phase * 0.22;
-          const x = cx + Math.cos(twist) * r * (1 + kick * 0.1);
-          const y = cy + Math.sin(twist) * r * (0.72 + kick * 0.16);
+          const x = cx + Math.cos(twist) * w * 0.43 * ringScale * radial * (1 + kick * 0.08);
+          const y = cy + Math.sin(twist) * h * 0.43 * ringScale * radial * (1 + kick * 0.08);
           if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         }
         ctx.closePath();
         ctx.strokeStyle = ring % 2 ? c1 : c2;
-        ctx.globalAlpha = 0.12 + ring / rings * 0.18 + kick * 0.14;
-        ctx.lineWidth = Math.max(1, h * 0.0011 + kick * 1.2);
+        ctx.globalAlpha = 0.18 + ring / rings * 0.22 + kick * 0.14;
+        ctx.lineWidth = Math.max(1.2, h * 0.0015 + kick * 1.2);
         ctx.shadowColor = ring % 2 ? c1 : c2;
-        ctx.shadowBlur = 12 + treble * 16 + kick * 20;
+        ctx.shadowBlur = 5 + treble * 8 + kick * 10;
         ctx.stroke();
       }
+    } else if (effectMode === 'klein') {
+      // Бутылка Клейна: проекция самопересекающейся поверхности.
+      const layers = 7;
+      for (let layer = 0; layer < layers; layer++) {
+        const phase = time * 0.22 + layer * Math.PI * 2 / layers;
+        ctx.beginPath();
+        for (let i = 0; i <= 900; i++) {
+          const u = i / 900 * Math.PI * 2;
+          const r = 0.24 + 0.13 * Math.cos(3 * u + phase) + 0.07 * Math.sin(7 * u - time);
+          const x = cx + Math.cos(u + phase * 0.2) * w * r;
+          const y = cy + Math.sin(2 * u - phase) * h * r * 0.72;
+          if (!i) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = layer % 2 ? c1 : c2;
+        ctx.globalAlpha = 0.22 + bass * 0.12;
+        ctx.lineWidth = Math.max(1, h * 0.0014);
+        ctx.stroke();
+      }
+    } else if (effectMode === 'supernova') {
+      // Сверхновая: взрывные лучи, искривлённые вращающимся гравитационным полем.
+      const rays = 150;
+      ctx.beginPath();
+      for (let i = 0; i < rays; i++) {
+        const a = i / rays * Math.PI * 2 + time * 0.12;
+        const inner = 0.035 + kick * 0.025;
+        const outer = 0.46 + 0.035 * Math.sin(a * 9 + time) + bass * 0.035;
+        ctx.moveTo(cx + Math.cos(a) * w * inner, cy + Math.sin(a) * h * inner);
+        ctx.quadraticCurveTo(cx + Math.cos(a + 0.12) * w * outer * 0.7,
+          cy + Math.sin(a - 0.12) * h * outer * 0.7,
+          cx + Math.cos(a) * w * outer, cy + Math.sin(a) * h * outer);
+      }
+      ctx.strokeStyle = c1;
+      ctx.globalAlpha = 0.38 + kick * 0.3;
+      ctx.lineWidth = 1 + treble * 1.4;
+      ctx.shadowColor = c2;
+      ctx.shadowBlur = 7 + kick * 14;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.min(w, h) * (0.07 + kick * 0.035), 0, Math.PI * 2);
+      ctx.fillStyle = c2;
+      ctx.globalAlpha = 0.4 + bass * 0.3;
+      ctx.fill();
+    } else if (effectMode === 'turbulence') {
+      // Турбулентность: поток частиц следует вихревому векторному полю.
+      const count = 900;
+      ctx.beginPath();
+      for (let i = 0; i < count; i++) {
+        const seed = i * 12.9898;
+        const x0 = (0.5 + 0.48 * Math.sin(seed)) * w;
+        const y0 = (0.5 + 0.48 * Math.sin(seed * 1.73)) * h;
+        let x = x0, y = y0;
+        ctx.moveTo(x, y);
+        for (let step = 0; step < 5; step++) {
+          const nx = (x - cx) / w, ny = (y - cy) / h;
+          const swirl = Math.sin(nx * 11 + ny * 8 + time * 0.7) + Math.cos(ny * 13 - nx * 7 - time * 0.55);
+          x += (-ny * 3.2 + Math.cos(swirl + time) * 1.6) * (2 + bass * 2);
+          y += (nx * 3.2 + Math.sin(swirl - time) * 1.6) * (2 + kick * 2);
+          ctx.lineTo(x, y);
+        }
+      }
+      ctx.strokeStyle = c2;
+      ctx.globalAlpha = 0.28 + treble * 0.18;
+      ctx.lineWidth = 1.1;
+      ctx.shadowBlur = 0;
+      ctx.stroke();
+    } else if (effectMode === 'quantum') {
+      // Квантовый дождь: вертикальные вероятностные нити с волновыми отклонениями.
+      const columns = 180;
+      ctx.beginPath();
+      for (let col = 0; col < columns; col++) {
+        const x0 = col / columns * w;
+        ctx.moveTo(x0, 0);
+        for (let row = 0; row <= 24; row++) {
+          const y = row / 24 * h;
+          const wave = Math.sin(x0 * 0.012 + y * 0.009 - time * 1.4 + col * 0.03);
+          const x = x0 + wave * (8 + bass * 28 + kick * 38) +
+            Math.sin(y * 0.018 + time + col) * 5;
+          ctx.lineTo(x, y);
+        }
+      }
+      ctx.strokeStyle = c1;
+      ctx.globalAlpha = 0.24 + kick * 0.22;
+      ctx.lineWidth = 1 + treble * 0.8;
+      ctx.stroke();
+      for (let i = 0; i < 36; i++) {
+        const x = (i * 97.31 + time * (18 + bass * 45)) % w;
+        const y = (i * 61.7 + time * (42 + kick * 70)) % h;
+        ctx.fillStyle = i % 2 ? c1 : c2;
+        ctx.globalAlpha = 0.55;
+        ctx.fillRect(x, y, 2 + kick * 2, 2 + kick * 2);
+      }
+    } else if (effectMode === 'harmonics') {
+      // Сферические гармоники: узор из вращающихся узловых линий.
+      const modes = 18;
+      for (let layer = 0; layer < 5; layer++) {
+        const phase = time * (0.18 + layer * 0.035) + layer;
+        ctx.beginPath();
+        for (let i = 0; i <= 1400; i++) {
+          const a = i / 1400 * Math.PI * 2;
+          const radius = 0.29 + 0.12 * Math.sin(modes * a + phase) * Math.cos((layer + 2) * a - phase * 1.4);
+          const twist = a + Math.sin(a * 4 + phase) * 0.12;
+          const x = cx + Math.cos(twist) * w * radius;
+          const y = cy + Math.sin(twist) * h * radius;
+          if (!i) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = layer % 2 ? c1 : c2;
+        ctx.globalAlpha = 0.24 + bass * 0.1;
+        ctx.lineWidth = Math.max(1, h * 0.0013);
+        ctx.stroke();
+      }
+    } else if (effectMode === 'icefield') {
+      // Фрактальный лёд: шестикратные ветвящиеся кристаллические поля.
+      const spokes = 12;
+      ctx.beginPath();
+      for (let s = 0; s < spokes; s++) {
+        const a = s / spokes * Math.PI * 2 + time * 0.035;
+        for (let branch = 0; branch < 5; branch++) {
+          const r0 = 0.04 + branch * 0.085;
+          const r1 = r0 + 0.11 + kick * 0.025;
+          const x0 = cx + Math.cos(a) * w * r0;
+          const y0 = cy + Math.sin(a) * h * r0;
+          const x1 = cx + Math.cos(a) * w * r1;
+          const y1 = cy + Math.sin(a) * h * r1;
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          const side = 0.035 + bass * 0.012;
+          for (const sign of [-1, 1]) {
+            ctx.moveTo(x0 + Math.cos(a) * w * 0.035, y0 + Math.sin(a) * h * 0.035);
+            ctx.lineTo(x0 + Math.cos(a + sign * 0.62) * w * side,
+              y0 + Math.sin(a + sign * 0.62) * h * side);
+          }
+        }
+      }
+      ctx.strokeStyle = c2;
+      ctx.globalAlpha = 0.36 + treble * 0.18;
+      ctx.lineWidth = 1.2 + kick * 0.8;
+      ctx.shadowBlur = 0;
+      ctx.stroke();
     }
     ctx.restore();
   }
