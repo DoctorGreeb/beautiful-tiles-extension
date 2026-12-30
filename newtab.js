@@ -616,7 +616,8 @@
   let animId = null;
   let audioCtx = null, analyser = null, freqData = null, timeData = null, mediaStream = null;
   let bassSmooth = 0, midSmooth = 0, trebleSmooth = 0, beatPulse = 0, bassPrevious = 0;
-  let energyPrevious = 0, lastBeatAt = 0;
+  let energyPrevious = 0, lastBeatAt = 0, lastAudioFrameAt = 0;
+  let previousBassSpectrum = null, beatFluxFloor = 0.006;
   let tesseractAngle = 0;
   const ALLOWED_FRACTALS = ['sierpinski','koch','dragon','fern','tree','spiral','pythagoras','carpet','square_spiral','hilbert','vicsek','gosper','newton','tricorn','clifford','phoenix','dejong','ikeda'];
   let fractalMode = ALLOWED_FRACTALS.includes(localStorage.getItem('gmt_fractal')) ? localStorage.getItem('gmt_fractal') : 'sierpinski';
@@ -689,13 +690,23 @@
     mediaStream = stream;
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') await audioCtx.resume();
+
     const source = audioCtx.createMediaStreamSource(stream);
     analyser = audioCtx.createAnalyser();
-    analyser.fftSize = 512;
-    analyser.smoothingTimeConstant = 0.55;
+
+    // Больше разрешение по частотам и меньше внутреннее сглаживание:
+    // так анализатор видит отдельные удары, а не только общую громкость.
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.18;
+    analyser.minDecibels = -90;
+    analyser.maxDecibels = -18;
     source.connect(analyser);
+
     freqData = new Uint8Array(analyser.frequencyBinCount);
     timeData = new Uint8Array(analyser.fftSize);
+    previousBassSpectrum = new Float32Array(analyser.frequencyBinCount);
+    beatFluxFloor = 0.006;
+    lastAudioFrameAt = performance.now();
     return true;
   }
 
@@ -730,55 +741,95 @@
   }
 
   function readAudio() {
-    if (!analyser || !freqData) {
-      const t = performance.now() / 1000;
-      bassSmooth = 0.25 + Math.sin(t * 2.2) * 0.08;
-      midSmooth = 0.2 + Math.sin(t * 3.1 + 1) * 0.06;
-      trebleSmooth = 0.15 + Math.sin(t * 4.5) * 0.05;
-      beatPulse *= 0.92;
+    const now = performance.now();
+    const frameDelta = lastAudioFrameAt ? Math.min(0.08, Math.max(0.001, (now - lastAudioFrameAt) / 1000)) : 1 / 60;
+    lastAudioFrameAt = now;
+
+    // Плавно гасим все значения, если захват звука выключен.
+    // Никакой искусственной «музыки» без реального аудиосигнала.
+    if (!analyser || !freqData || !timeData || !audioCtx || audioCtx.state !== 'running') {
+      const decay = Math.exp(-frameDelta * 7);
+      bassSmooth *= decay;
+      midSmooth *= decay;
+      trebleSmooth *= decay;
+      beatPulse *= Math.exp(-frameDelta * 8);
+      const dot = document.getElementById('audioStatus');
+      if (dot) dot.classList.remove('beat');
       return;
     }
+
     analyser.getByteFrequencyData(freqData);
     analyser.getByteTimeDomainData(timeData);
-    const n = freqData.length;
-    let bass = 0, mid = 0, treble = 0;
-    const b1 = Math.floor(n * 0.08), b2 = Math.floor(n * 0.35);
-    for (let i = 0; i < b1; i++) bass += freqData[i];
-    for (let i = b1; i < b2; i++) mid += freqData[i];
-    for (let i = b2; i < n; i++) treble += freqData[i];
-    bass = (bass / (b1 * 255)) || 0;
-    mid = (mid / ((b2 - b1) * 255)) || 0;
-    treble = (treble / ((n - b2) * 255)) || 0;
-    const s = vizParams.sens;
-    bassSmooth = bassSmooth * 0.7 + Math.min(1, bass * s) * 0.3;
-    midSmooth = midSmooth * 0.7 + Math.min(1, mid * s) * 0.3;
-    trebleSmooth = trebleSmooth * 0.75 + Math.min(1, treble * s) * 0.25;
+
+    // Делим спектр по реальным частотам, а не по произвольным долям массива.
+    const binHz = audioCtx.sampleRate / analyser.fftSize;
+    const bassStart = Math.max(1, Math.floor(35 / binHz));
+    const bassEnd = Math.min(freqData.length, Math.ceil(165 / binHz));
+    const midEnd = Math.min(freqData.length, Math.ceil(2200 / binHz));
+    let bassSum = 0, midSum = 0, trebleSum = 0, bassFlux = 0;
+
+    for (let i = bassStart; i < bassEnd; i++) {
+      const value = freqData[i] / 255;
+      bassSum += value;
+      const previous = previousBassSpectrum ? previousBassSpectrum[i] : 0;
+      bassFlux += Math.max(0, value - previous);
+      if (previousBassSpectrum) previousBassSpectrum[i] = value;
+    }
+    for (let i = bassEnd; i < midEnd; i++) midSum += freqData[i] / 255;
+    for (let i = midEnd; i < freqData.length; i++) trebleSum += freqData[i] / 255;
+
+    const bass = bassEnd > bassStart ? bassSum / (bassEnd - bassStart) : 0;
+    const mid = midEnd > bassEnd ? midSum / (midEnd - bassEnd) : 0;
+    const treble = freqData.length > midEnd ? trebleSum / (freqData.length - midEnd) : 0;
+    const flux = bassEnd > bassStart ? bassFlux / (bassEnd - bassStart) : 0;
+    const sensitivity = Math.max(0.3, vizParams.sens);
+
+    const bassTarget = Math.min(1, bass * sensitivity * 2.8);
+    const midTarget = Math.min(1, mid * sensitivity * 2.2);
+    const trebleTarget = Math.min(1, treble * sensitivity * 2.4);
+    // Быстрая атака и более длинный спад сохраняют ритмическую форму сигнала.
+    const attack = 1 - Math.exp(-frameDelta * 22);
+    const release = 1 - Math.exp(-frameDelta * 5.5);
+    bassSmooth += (bassTarget - bassSmooth) * (bassTarget > bassSmooth ? attack : release);
+    midSmooth += (midTarget - midSmooth) * (midTarget > midSmooth ? attack : release);
+    trebleSmooth += (trebleTarget - trebleSmooth) * (trebleTarget > trebleSmooth ? attack : release);
+
     let energy = 0;
     for (let i = 0; i < timeData.length; i++) {
-      const v = (timeData[i] - 128) / 128;
-      energy += v * v;
+      const sample = (timeData[i] - 128) / 128;
+      energy += sample * sample;
     }
     energy = Math.sqrt(energy / timeData.length);
+
     const bassRise = bass - bassPrevious;
     const energyRise = energy - energyPrevious;
     bassPrevious = bass;
     energyPrevious = energy;
-    const now = performance.now();
-    // Detect a fresh transient rather than retriggering on every frame of a loud sound.
-    const beatOnset = (energy > 0.065 && energyRise > 0.007) || (bass > 0.08 && bassRise > 0.018);
-    if (beatOnset && now - lastBeatAt > 115) {
-      beatPulse = Math.max(beatPulse, 0.72);
+
+    // Spectral-flux onset detection: реагируем на резкое появление басовых
+    // частот, а не на сам факт того, что музыка просто громкая.
+    const adaptiveThreshold = Math.max(0.012, beatFluxFloor * 1.65);
+    const beatOnset =
+      (flux > adaptiveThreshold && bass > 0.018 && energy > 0.012) ||
+      (bassRise > 0.018 && bass > 0.035 && energyRise > 0.0025);
+
+    // Медленно подстраиваем порог под уровень конкретного трека.
+    beatFluxFloor += (Math.min(0.08, flux) - beatFluxFloor) * (flux > beatFluxFloor ? 0.025 : 0.004);
+
+    if (beatOnset && now - lastBeatAt > 185) {
+      beatPulse = 1;
       lastBeatAt = now;
     } else {
-      beatPulse *= 0.91;
+      // Время-зависимый спад одинаков при 30, 60 и 144 FPS.
+      beatPulse *= Math.exp(-frameDelta * 5.2);
     }
+
     const dot = document.getElementById('audioStatus');
     if (dot && analyser) {
-      if (beatPulse > 0.35) dot.classList.add('beat');
+      if (beatPulse > 0.28) dot.classList.add('beat');
       else dot.classList.remove('beat');
     }
   }
-
   // One-way zoom: the camera never pulls back or restarts.
   // Bass and detected beats briefly accelerate the forward movement.
   function updateFractalCamera(type) {
@@ -1739,7 +1790,9 @@
     const bass = Math.min(1, bassSmooth * vizParams.sens);
     const mid = Math.min(1, midSmooth * vizParams.sens);
     const treble = Math.min(1, trebleSmooth * vizParams.sens);
-    const energy = 0.35 + bass * 0.9 + beatPulse * vizParams.pulse * 0.35;
+    const kick = Math.min(1, beatPulse * Math.max(0, vizParams.pulse));
+    const rebound = Math.sin(time * 17) * kick;
+    const energy = 0.35 + bass * 0.9 + kick * 0.35;
     const density = Math.max(0.35, vizParams.density);
     const detail = Math.max(24, Math.min(150, Math.round(58 * vizParams.complexity * density)));
 
@@ -1755,8 +1808,8 @@
         ctx.beginPath();
         for (let x = -20; x <= w + 20; x += Math.max(5, w / 220)) {
           const nx = x / w;
-          const wave = Math.sin(nx * 7 + time * (0.22 + layer * 0.025) + layer) * h * (0.035 + mid * 0.025);
-          const fold = Math.sin(nx * 15 - time * 0.42 + layer * 0.7) * h * 0.018;
+          const wave = Math.sin(nx * 7 + time * (0.22 + layer * 0.025) + layer + kick * 0.9) * h * (0.035 + mid * 0.025 + kick * 0.045);
+          const fold = Math.sin(nx * 15 - time * 0.42 + layer * 0.7 + rebound * 0.65) * h * (0.018 + kick * 0.022);
           const y = baseY + wave + fold + Math.sin(nx * 3 + time * 0.18) * h * 0.04;
           if (x < 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         }
@@ -1771,9 +1824,9 @@
       // Розетки Лиссажу: гармоники вращаются с разными частотами.
       const count = 7 + Math.round(vizParams.complexity * 5);
       for (let ring = 0; ring < count; ring++) {
-        const phase = time * (0.16 + ring * 0.013) + ring * Math.PI / count;
-        const rx = Math.min(w, h) * (0.12 + ring * 0.035) * (1 + bass * 0.13);
-        const ry = rx * (0.42 + 0.08 * Math.sin(phase));
+        const phase = time * (0.16 + ring * 0.013) + ring * Math.PI / count + kick * 0.8;
+        const rx = Math.min(w, h) * (0.12 + ring * 0.035) * (1 + bass * 0.13 + kick * 0.16);
+        const ry = rx * (0.42 + 0.08 * Math.sin(phase + rebound * 0.35));
         ctx.beginPath();
         for (let i = 0; i <= 900; i++) {
           const a = i / 900 * Math.PI * 2;
@@ -1797,11 +1850,11 @@
         for (let x = 0; x < w; x += step) {
           const nx = (x - cx) / Math.max(1, Math.min(w, h));
           const ny = (y - cy) / Math.max(1, Math.min(w, h));
-          const v = Math.sin(nx * 18 + time * 0.8) +
-            Math.sin(ny * 22 - time * 0.65) +
-            Math.sin((nx + ny) * 15 + time * 0.48) +
-            Math.sin(Math.hypot(nx, ny) * 28 - time);
-          const radius = step * (0.12 + (v + 4) * 0.095) * (1 + bass * 0.35);
+          const v = Math.sin(nx * 18 + time * 0.8 + kick * 1.1) +
+            Math.sin(ny * 22 - time * 0.65 - kick * 0.8) +
+            Math.sin((nx + ny) * 15 + time * 0.48 + rebound * 0.8) +
+            Math.sin(Math.hypot(nx, ny) * 28 - time + kick * 0.7);
+          const radius = step * (0.12 + (v + 4) * 0.095) * (1 + bass * 0.35 + kick * 0.65);
           ctx.globalAlpha = 0.12 + (v + 4) * 0.045;
           ctx.fillStyle = v > 0 ? c1 : c2;
           ctx.beginPath();
@@ -1812,10 +1865,10 @@
     } else if (effectMode === 'attractor') {
       // Двухмерная проекция аттрактора Лоренца, вычисляемая методом Эйлера.
       let x = 0.1, y = 0, z = 0;
-      const sigma = 10, rho = 28 + mid * 5, beta = 8 / 3;
-      const dt = 0.004;
+      const sigma = 10, rho = 28 + mid * 5 + kick * 4.5, beta = 8 / 3;
+      const dt = 0.004 + kick * 0.0012;
       const points = Math.round(9000 * density * vizParams.complexity);
-      const scale = Math.min(w, h) * 0.014 * (1 + bass * 0.12);
+      const scale = Math.min(w, h) * 0.014 * (1 + bass * 0.12 + kick * 0.2);
       ctx.beginPath();
       for (let i = 0; i < points; i++) {
         const dx = sigma * (y - x);
@@ -1840,9 +1893,9 @@
         ctx.beginPath();
         for (let i = 0; i <= 720; i++) {
           const a = i / 720 * Math.PI * 2;
-          const r = radius + Math.sin(a * 6 + time * 1.1) * h * 0.012 +
-            Math.sin(a * 11 - time * 0.72 + ring * 0.22) * h * 0.009 +
-            Math.sin(a * 3 + time * 0.4) * bass * h * 0.025;
+          const r = radius + Math.sin(a * 6 + time * 1.1 + kick * 1.4) * h * (0.012 + kick * 0.012) +
+            Math.sin(a * 11 - time * 0.72 + ring * 0.22 - rebound * 0.5) * h * (0.009 + kick * 0.009) +
+            Math.sin(a * 3 + time * 0.4 + kick) * (bass + kick * 0.9) * h * 0.025;
           const px = cx + Math.cos(a + time * 0.025) * r;
           const py = cy + Math.sin(a + time * 0.025) * r;
           if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
@@ -1855,8 +1908,9 @@
       }
     } else if (effectMode === 'magnetic') {
       // Линии магнитного диполя вокруг двух полюсов, слегка смещаемых басом.
-      const left = { x: cx - w * 0.16, y: cy + Math.sin(time * 0.35) * h * 0.05 };
-      const right = { x: cx + w * 0.16, y: cy - Math.sin(time * 0.35) * h * 0.05 };
+      const poleSpread = 1 + bass * 0.12 + kick * (0.24 + Math.max(0, rebound) * 0.08);
+      const left = { x: cx - w * 0.16 * poleSpread, y: cy + Math.sin(time * 0.35 + kick) * h * (0.05 + kick * 0.025) };
+      const right = { x: cx + w * 0.16 * poleSpread, y: cy - Math.sin(time * 0.35 + kick) * h * (0.05 + kick * 0.025) };
       for (let line = 0; line < detail; line++) {
         const angle = line / detail * Math.PI * 2;
         const startX = left.x + Math.cos(angle) * h * 0.055;
@@ -1878,8 +1932,8 @@
           if (px < -20 || px > w + 20 || py < -20 || py > h + 20) break;
         }
         ctx.strokeStyle = line % 2 ? c1 : c2;
-        ctx.globalAlpha = 0.16 + bass * 0.13;
-        ctx.lineWidth = 1 + bass * 0.8;
+        ctx.globalAlpha = 0.16 + bass * 0.13 + kick * 0.18;
+        ctx.lineWidth = 1 + bass * 0.8 + kick * 1.6;
         ctx.stroke();
       }
       [left, right].forEach((pole, index) => {
