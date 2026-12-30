@@ -312,8 +312,6 @@
       const icon = document.createElement('div');
       icon.className = 'tile-icon' + (tile.customImage ? ' has-custom' : '');
       const img = document.createElement('img');
-      // CORS выставляем ДО src: WebGL сможет безопасно читать пиксели favicon.
-      img.crossOrigin = 'anonymous';
       img.src = tile.customImage || getFaviconUrl(tile.url);
       img.alt = tile.title;
       img.loading = 'lazy';
@@ -341,7 +339,7 @@
       // Куб появляется сразу при входе курсора, без задержки.
       el.addEventListener('pointerenter', () => {
         document.dispatchEvent(new CustomEvent('liquid-head-enter', {
-          detail: { icon, image: img }
+          detail: { icon, image: img, imageUrl: img.currentSrc || img.src }
         }));
       });
       // Курсор задаёт усиленный наклон 3D-плитки и положение блика.
