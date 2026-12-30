@@ -1211,7 +1211,7 @@
   const fogCtx = fogCanvas ? fogCanvas.getContext('2d') : null;
   let animId = null;
   const FOG_ENABLED_KEY = 'gmt_fog_enabled';
-  let fogEnabled = localStorage.getItem(FOG_ENABLED_KEY) === 'true';
+  let fogEnabled = localStorage.getItem(FOG_ENABLED_KEY) !== 'false';
   let fogOpacity = fogEnabled ? 1 : 0;
   let fogParticles = [];
   let fogLastFrame = 0;
@@ -1239,7 +1239,7 @@
       vx: (Math.random() - 0.5) * 5,
       vy: (Math.random() - 0.5) * 2,
       size: 0.35 + Math.pow(Math.random(), 2) * 2.4,
-      alpha: 0.12 + Math.random() * 0.46,
+      alpha: 0.07 + Math.random() * 0.22,
       phase: Math.random() * Math.PI * 2,
       hue: Math.random()
     };
@@ -1306,13 +1306,13 @@
       const shimmer = 0.72 + 0.28 * Math.sin(p.phase + now * 0.0007);
       const alpha = p.alpha * shimmer * fogOpacity;
       fogCtx.fillStyle = p.hue > 0.52
-        ? 'rgba(177,196,235,' + alpha.toFixed(3) + ')'
-        : 'rgba(133,160,211,' + (alpha * 0.88).toFixed(3) + ')';
+        ? 'rgba(150,169,205,' + (alpha * 0.78).toFixed(3) + ')'
+        : 'rgba(118,143,190,' + (alpha * 0.68).toFixed(3) + ')';
       fogCtx.beginPath();
       fogCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
       fogCtx.fill();
       if (p.size > 1.35) {
-        fogCtx.strokeStyle = 'rgba(165,188,230,' + (alpha * 0.32).toFixed(3) + ')';
+        fogCtx.strokeStyle = 'rgba(145,166,205,' + (alpha * 0.22).toFixed(3) + ')';
         fogCtx.lineWidth = p.size * 0.7;
         fogCtx.beginPath();
         fogCtx.moveTo(p.x, p.y);
@@ -2518,7 +2518,7 @@
   const AUTO_EFFECT_KEY = 'gmt_auto_effects';
   const AUTO_EFFECT_INTERVAL = 18000;
   const AUTO_EFFECT_FADE = 2800;
-  let autoEffectsEnabled = localStorage.getItem(AUTO_EFFECT_KEY) === 'true';
+  let autoEffectsEnabled = localStorage.getItem(AUTO_EFFECT_KEY) !== 'false';
   let autoEffectTimer = null;
   let effectTransitionCanvas = null;
   let effectTransitionStarted = 0;
