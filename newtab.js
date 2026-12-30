@@ -323,14 +323,13 @@
       // если favicon долго грузится — всё равно видна плитка-квадрат
       img.style.background = 'transparent';
       // Геометрические боковые грани дают плитке настоящий объём при наклоне.
-      const sideRight = document.createElement('span');
-      sideRight.className = 'tile-3d-face tile-3d-face-right';
-      sideRight.setAttribute('aria-hidden', 'true');
-      const sideBottom = document.createElement('span');
-      sideBottom.className = 'tile-3d-face tile-3d-face-bottom';
-      sideBottom.setAttribute('aria-hidden', 'true');
-      icon.appendChild(sideRight);
-      icon.appendChild(sideBottom);
+      const faceNames = ['right', 'left', 'top', 'bottom'];
+      faceNames.forEach((face) => {
+        const side = document.createElement('span');
+        side.className = 'tile-3d-face tile-3d-face-' + face;
+        side.setAttribute('aria-hidden', 'true');
+        icon.appendChild(side);
+      });
       icon.appendChild(img);
       const title = document.createElement('div');
       title.className = 'tile-title';
