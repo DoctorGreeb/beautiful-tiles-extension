@@ -1625,13 +1625,19 @@ body.tiles-reordering .tile:not(.is-dragging){transition:transform .22s cubic-be
   .tiles-container .tile:not(.is-dragging) { transition: none; }
 }
 
-/* v1.9.34: absolute black page background for Dark, Contrast and Chameleon. */
+/* v1.9.35: absolute black page background for Dark, Contrast, Chameleon, Warm, Neon and Blood. */
 html[data-theme="dark"],
 html[data-theme="contrast"],
 html[data-theme="shift"],
+html[data-theme="warm"],
+html[data-theme="neon"],
+html[data-theme="blood"],
 html[data-theme="dark"] body,
 html[data-theme="contrast"] body,
-html[data-theme="shift"] body {
+html[data-theme="shift"] body,
+html[data-theme="warm"] body,
+html[data-theme="neon"] body,
+html[data-theme="blood"] body {
   background: #000000 !important;
   background-color: #000000 !important;
   --bg: #000000;
