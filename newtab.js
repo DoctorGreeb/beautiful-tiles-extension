@@ -1023,7 +1023,8 @@
         // исходный кадр в центрированную систему координат и обрезаем его
         // контуром грани — так текстура не смещается в правый нижний угол.
         ctx.save();
-        ctx.translate(cx,cy);
+        // Центр уже установлен в начале renderFractalDimension().
+        // Повторный translate(cx, cy) сдвигал каждую грань на половину экрана.
         ctx.beginPath();
         ctx.moveTo(pts[0][0],pts[0][1]);
         for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i][0],pts[i][1]);
@@ -1033,7 +1034,7 @@
         ctx.drawImage(source,-cx,-cy,w,h);
         ctx.restore();
         ctx.save();
-        ctx.translate(cx,cy);
+        // Рисуем контур в той же центрированной системе координат.
         ctx.beginPath();
         ctx.moveTo(pts[0][0],pts[0][1]);
         for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i][0],pts[i][1]);
