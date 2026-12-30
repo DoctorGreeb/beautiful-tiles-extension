@@ -336,6 +336,7 @@
       title.textContent = tile.title;
       el.appendChild(icon);
       el.appendChild(title);
+      el.addEventListener('pointerenter', () => document.dispatchEvent(new CustomEvent('liquid-head-enter', { detail: { icon } })));
       // Курсор задаёт усиленный наклон 3D-плитки и положение блика.
       el.addEventListener('pointermove', (e) => {
         if (e.pointerType === 'touch') return;
@@ -348,12 +349,14 @@
         el.style.setProperty('--tile-tilt-y', ((0.5 - nx) * 46).toFixed(2) + 'deg');
         el.style.setProperty('--tile-glow-x', (nx * 100).toFixed(1) + '%');
         el.style.setProperty('--tile-glow-y', (ny * 100).toFixed(1) + '%');
+        document.dispatchEvent(new CustomEvent('liquid-head-move', { detail: { x: nx, y: ny } }));
       });
       el.addEventListener('pointerleave', () => {
         el.style.setProperty('--tile-tilt-x', '0deg');
         el.style.setProperty('--tile-tilt-y', '0deg');
         el.style.setProperty('--tile-glow-x', '50%');
         el.style.setProperty('--tile-glow-y', '50%');
+        document.dispatchEvent(new Event('liquid-head-leave'));
       });
       el.addEventListener('click', (e) => { if (e.button === 0) window.location.href = tile.url; });
       el.addEventListener('contextmenu', (e) => { e.preventDefault(); showContextMenu(e.clientX, e.clientY, tile.id); });
