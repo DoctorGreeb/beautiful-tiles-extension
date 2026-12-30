@@ -1019,8 +1019,9 @@
       }).sort((a,b)=>a.depth-b.depth);
       ordered.forEach(function(face){
         const pts=face.pts;
-        const xs=pts.map(p=>p[0]), ys=pts.map(p=>p[1]);
-        const left=Math.min(...xs), top=Math.min(...ys), right=Math.max(...xs), bottom=Math.max(...ys);
+        // Координаты вершин заданы относительно центра куба. Рисуем весь
+        // исходный кадр в центрированную систему координат и обрезаем его
+        // контуром грани — так текстура не смещается в правый нижний угол.
         ctx.save();
         ctx.translate(cx,cy);
         ctx.beginPath();
@@ -1029,7 +1030,7 @@
         ctx.closePath();
         ctx.clip();
         ctx.globalAlpha=0.76+beat*0.18;
-        ctx.drawImage(source,left,top,Math.max(1,right-left),Math.max(1,bottom-top));
+        ctx.drawImage(source,-cx,-cy,w,h);
         ctx.restore();
         ctx.save();
         ctx.translate(cx,cy);
