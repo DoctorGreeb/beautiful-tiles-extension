@@ -23,6 +23,7 @@
   let spotifyController = null;
   let pendingSpotifyUrl = 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M';
   let spotifyMetadataRequest = 0;
+  let currentSpotifyTrackUri = '';
   const spotifyLink = document.getElementById('spotifyLink');
 
   function generateId() {
@@ -1727,7 +1728,8 @@
   }
   async function showSpotifyTrack(uri) {
     const match = (uri || '').match(/^spotify:track:([a-zA-Z0-9]+)$/);
-    if (!match || !spotifyTrackLink) return;
+    if (!match || !spotifyTrackLink || currentSpotifyTrackUri === uri) return;
+    currentSpotifyTrackUri = uri;
     const requestId = ++spotifyMetadataRequest;
     const trackUrl = 'https://open.spotify.com/track/' + match[1];
     spotifyTrackLink.textContent = 'Загружаю информацию о треке…';
@@ -1743,7 +1745,10 @@
       if (pageResponse.ok) {
         const page = new DOMParser().parseFromString(await pageResponse.text(), 'text/html');
         const description = page.querySelector('meta[property="og:description"], meta[name="description"]')?.content || '';
-        const artistMatch = description.match(/\bby\s+(.+?)\s+on\s+Spotify/i) || description.match(/\bby\s+(.+?)(?:\.|$)/i);
+        const pageTitle = page.title || '';
+        const artistMatch = pageTitle.match(/\bby\s+(.+?)\s*\|\s*Spotify/i)
+          || description.match(/\bby\s+(.+?)\s+on\s+Spotify/i)
+          || description.match(/\bby\s+(.+?)(?:\.|$)/i);
         if (artistMatch) artist = artistMatch[1].trim();
       }
       if (requestId !== spotifyMetadataRequest) return;
