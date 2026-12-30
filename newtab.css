@@ -1548,8 +1548,8 @@ body.tiles-reordering .tile:not(.is-dragging){transition:transform .22s cubic-be
 .widget-tile .widget-sub{max-height:2.5em}
 
 
-/* High-contrast tile captions over animated visualizer backgrounds. */
-.tile:not(.tile-add) .tile-title {
+/* High-contrast captions for every tile, including the Add tile. */
+.tile .tile-title {
   position: relative;
   z-index: 2;
   max-width: calc(100% - 8px);
@@ -1563,7 +1563,7 @@ body.tiles-reordering .tile:not(.is-dragging){transition:transform .22s cubic-be
   backdrop-filter: blur(5px);
   -webkit-backdrop-filter: blur(5px);
 }
-.tile:not(.tile-add):hover .tile-title {
+.tile:hover .tile-title {
   color: #fff !important;
   -webkit-text-fill-color: #fff;
 }
