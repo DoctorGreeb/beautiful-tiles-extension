@@ -22,7 +22,8 @@
     "*://*.spotify.com/*",
     "*://api.soundcloud.com/*",
     "*://open.spotify.com/*",
-    "*://w.soundcloud.com/*"
+    "*://w.soundcloud.com/*",
+    "https://www.google.com/*"
   ],
   "side_panel": {
     "default_path": "sidepanel.html"
