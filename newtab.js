@@ -7,6 +7,7 @@
   let activeDraggedTile = null;
   let dragHoldTimer = null;
   let dragStartPoint = null;
+  let dragOrigin = null;
   let suppressTileClickUntil = 0;
 
   let tiles = [];
@@ -655,6 +656,7 @@
       dragHoldTimer = setTimeout(() => {
         if (!dragStartPoint || !el.isConnected) return;
         activeDraggedTile = el;
+        dragOrigin = { x: dragStartPoint.x, y: dragStartPoint.y };
         activeDraggedTile.classList.add('is-dragging');
         activeDraggedTile.style.setProperty('--drag-x', '0px');
         activeDraggedTile.style.setProperty('--drag-y', '0px');
@@ -675,9 +677,8 @@
   document.addEventListener('pointermove', event => {
     if (!activeDraggedTile) return;
     event.preventDefault();
-    const rect = activeDraggedTile.getBoundingClientRect();
-    activeDraggedTile.style.setProperty('--drag-x', (event.clientX - (rect.left + rect.width / 2)) + 'px');
-    activeDraggedTile.style.setProperty('--drag-y', (event.clientY - (rect.top + rect.height / 2)) + 'px');
+    activeDraggedTile.style.setProperty('--drag-x', (event.clientX - dragOrigin.x) + 'px');
+    activeDraggedTile.style.setProperty('--drag-y', (event.clientY - dragOrigin.y) + 'px');
     const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('.tile:not(.tile-add)');
     if (!target || target === activeDraggedTile || target.parentElement !== container) return;
     const targetRect = target.getBoundingClientRect();
@@ -698,6 +699,7 @@
     if (!activeDraggedTile) return;
     const dragged = activeDraggedTile;
     activeDraggedTile = null;
+    dragOrigin = null;
     dragged.classList.remove('is-dragging');
     dragged.style.removeProperty('--drag-x');
     dragged.style.removeProperty('--drag-y');
