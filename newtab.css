@@ -14,7 +14,7 @@ body { color: var(--text, #e8eaed); background: var(--bg, #0b0b10); }
 
 /* ===== THEMES ===== */
 [data-theme="dark"] {
-  --bg: #0f1115;
+  --bg: #000000;
   --bg-secondary: #1a1d24;
   --text: #e8eaed;
   --text-muted: #9aa0a6;
@@ -801,7 +801,7 @@ body {
 }
 
 [data-theme="shift"] {
-  --bg: #0a0a12;
+  --bg: #000000;
   --bg-secondary: #141422;
   --text: #f0f0ff;
   --text-muted: #a0a0c0;
