@@ -329,6 +329,9 @@
   let tesseractAngle = 0;
   const ALLOWED_FRACTALS = ['sierpinski','koch','dragon','fern','tree','spiral','pythagoras','carpet','square_spiral','hilbert','vicsek','gosper'];
   let fractalMode = ALLOWED_FRACTALS.includes(localStorage.getItem('gmt_fractal')) ? localStorage.getItem('gmt_fractal') : 'sierpinski';
+  // Режим размерности применяется к самому изображению фрактала: 2D, объёмная 3D-экструзия или 4D-срезы.
+  let fractalDimension = ['2d', '3d', '4d'].includes(localStorage.getItem('gmt_dimension')) ? localStorage.getItem('gmt_dimension') : '2d';
+  let dimensionCanvas = null, dimensionCtx = null;
   let shapeMode = localStorage.getItem('gmt_shape') || 'tesseract';
   let shiftHue = 0;
   let fractalOffscreen = null, fractalOffCtx = null, fractalFrame = 0;
@@ -980,18 +983,97 @@
     ctx.restore(); ctx.globalAlpha = 1;
   }
 
+
+  // Превращает уже нарисованный фрактал в объёмную композицию.
+  // 3D строится из перспективных слоёв-экструзии, 4D — из вращающихся срезов
+  // дополнительной оси W. Все слои двигаются непрерывно и усиливаются басом.
+  function renderFractalDimension(ctx, source, w, h, time, c1, c2) {
+    const beat = Math.min(1, bassSmooth * vizParams.sens + beatPulse * vizParams.pulse);
+    const cx = w * 0.5, cy = h * 0.5;
+    const pulse = 1 + beat * 0.025;
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (fractalDimension === '3d') {
+      const angle = time * 0.34 + fractalRot * 0.18;
+      const depth = 12;
+      // Тёмные боковые грани создают ощущение толщины, а передняя плоскость наклоняется.
+      for (let i = depth; i >= 1; i--) {
+        const t = i / depth;
+        const drift = t * (18 + beat * 15) * (window.devicePixelRatio || 1);
+        ctx.save();
+        ctx.globalAlpha = 0.10 + (1 - t) * 0.16;
+        ctx.translate(Math.cos(angle) * drift, Math.sin(angle) * drift);
+        ctx.transform(1, Math.sin(angle) * 0.12, Math.cos(angle) * 0.12, 0.88, 0, 0);
+        ctx.scale(0.94 + t * 0.06, 0.94 + t * 0.06);
+        ctx.drawImage(source, -cx, -cy, w, h);
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.globalAlpha = 0.95;
+      ctx.transform(1, Math.sin(angle) * 0.12, Math.cos(angle) * 0.12, 0.88, 0, 0);
+      ctx.scale(pulse, pulse);
+      ctx.shadowColor = c1;
+      ctx.shadowBlur = 18 + beat * 24;
+      ctx.drawImage(source, -cx, -cy, w, h);
+      ctx.restore();
+      // Рёбра по краям подчёркивают глубину 3D-плоскости.
+      ctx.globalAlpha = 0.48 + beat * 0.2;
+      ctx.strokeStyle = c2;
+      ctx.lineWidth = Math.max(1, Math.min(w, h) * 0.0015);
+      ctx.strokeRect(-cx + 2, -cy + 2, w - 4, h - 4);
+    } else {
+      const slices = 13;
+      const spin = time * 0.42 + fractalRot * 0.22;
+      for (let i = slices - 1; i >= 0; i--) {
+        const u = i / (slices - 1) * 2 - 1;
+        const a = spin + u * Math.PI * 0.72;
+        const wAxis = Math.sin(a);
+        const zAxis = Math.cos(a);
+        const perspective = 0.72 + (zAxis + 1) * 0.15;
+        const sx = (0.72 + Math.abs(wAxis) * 0.28) * perspective * pulse;
+        const sy = (0.72 + zAxis * 0.12) * perspective;
+        ctx.save();
+        ctx.globalAlpha = 0.045 + (1 - Math.abs(u)) * 0.13 + beat * 0.035;
+        ctx.translate(Math.sin(a * 1.7) * w * 0.075, Math.cos(a) * h * 0.055);
+        ctx.rotate(Math.sin(a) * 0.24 + time * 0.08);
+        ctx.transform(1, Math.sin(a) * 0.18, Math.cos(a) * 0.22, 1, 0, 0);
+        ctx.scale(sx, sy);
+        ctx.drawImage(source, -cx, -cy, w, h);
+        ctx.restore();
+      }
+      // Центральный срез остаётся ярким, а орбита остальных срезов показывает четвёртое измерение.
+      ctx.save();
+      ctx.globalAlpha = 0.88;
+      ctx.rotate(Math.sin(spin) * 0.08);
+      ctx.scale(0.88 * pulse, 0.88 * pulse);
+      ctx.shadowColor = c2;
+      ctx.shadowBlur = 22 + beat * 26;
+      ctx.drawImage(source, -cx, -cy, w, h);
+      ctx.restore();
+      ctx.globalAlpha = 0.55;
+      ctx.strokeStyle = c1;
+      ctx.lineWidth = Math.max(1, Math.min(w, h) * 0.0012);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, w * (0.28 + 0.04 * Math.sin(spin)), h * 0.18, spin * 0.35, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
   function drawVisualizer(canvas) {
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    const outputCtx = canvas.getContext('2d');
+    let ctx = outputCtx;
     const w = canvas.width, h = canvas.height;
     const trail = vizParams.trail;
     const theme = document.documentElement.getAttribute('data-theme');
     if (theme === 'light' || theme === 'ice') {
-      ctx.fillStyle = 'rgba(238,242,247,' + trail + ')';
+      outputCtx.fillStyle = 'rgba(238,242,247,' + trail + ')';
     } else {
-      ctx.fillStyle = 'rgba(5,5,10,' + trail + ')';
+      outputCtx.fillStyle = 'rgba(5,5,10,' + trail + ')';
     }
-    ctx.fillRect(0, 0, w, h);
+    outputCtx.fillRect(0, 0, w, h);
     const colors = getVizColors();
     const c1 = colors.c1, c2 = colors.c2;
     const time = performance.now() / 1000;
@@ -1008,6 +1090,22 @@
     const beatTurn = Math.sin(time * 2.1) * hitEase * 0.0014;
     const beatX = Math.sin(time * 2.7) * hitEase * 1.4;
     const beatY = Math.cos(time * 2.2) * hitEase * 1.1;
+    // В 2D рисуем напрямую; для 3D/4D сначала сохраняем чистый кадр фрактала
+    // на отдельный холст, а затем проецируем его слоями на основной canvas.
+    if (fractalDimension !== '2d') {
+      if (!dimensionCanvas) {
+        dimensionCanvas = document.createElement('canvas');
+        dimensionCtx = dimensionCanvas.getContext('2d');
+      }
+      if (dimensionCanvas.width !== w || dimensionCanvas.height !== h) {
+        dimensionCanvas.width = w;
+        dimensionCanvas.height = h;
+      }
+      dimensionCtx.clearRect(0, 0, w, h);
+      ctx = dimensionCtx;
+    } else {
+      ctx = outputCtx;
+    }
     ctx.save();
     ctx.translate(w * 0.5, h * 0.5);
     ctx.rotate(beatTurn);
@@ -1086,6 +1184,10 @@
       ctx.globalAlpha = 1;
     }
     ctx.restore();
+    if (fractalDimension !== '2d') {
+      renderFractalDimension(outputCtx, dimensionCanvas, w, h, time, c1, c2);
+    }
+    ctx = outputCtx;
 
     tesseractAngle += 0.008 + bassSmooth * 0.015 + beatPulse * 0.02;
     const tessScale = Math.min(w, h) * (0.14 + midSmooth * 0.08) * pulse;
@@ -1265,6 +1367,29 @@
     b.classList.toggle('active', b.dataset.shape === shapeMode);
   });
 
+
+  // Переключатель размерности расположен прямо в заголовке «Фракталы».
+  const dimensionSwitch = document.getElementById('fractalDimensionSwitch');
+  function setFractalDimension(mode) {
+    if (!['2d', '3d', '4d'].includes(mode)) return;
+    fractalDimension = mode;
+    localStorage.setItem('gmt_dimension', mode);
+    if (dimensionSwitch) {
+      dimensionSwitch.querySelectorAll('[data-dimension]').forEach(function(button) {
+        const active = button.dataset.dimension === mode;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    }
+  }
+  if (dimensionSwitch) {
+    dimensionSwitch.addEventListener('click', function(event) {
+      event.stopPropagation();
+      const button = event.target.closest('[data-dimension]');
+      if (button) setFractalDimension(button.dataset.dimension);
+    });
+  }
+  setFractalDimension(fractalDimension);
 
   // Viz param sliders
   function refreshSliderLabels() {
