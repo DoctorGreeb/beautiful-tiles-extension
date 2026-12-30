@@ -1,64 +1,31 @@
 import * as THREE from './vendor/three.module.js';
-import { GLTFLoader } from './vendor/GLTFLoader.js';
 
-const MODEL_URL = 'https://raw.githubusercontent.com/ibrews/VitruvianGodot/main/godot_project/vitruvian_head.glb';
-const MORPH_JAW = 'Jaw_Lower';
-const MORPH_OPEN = 'Mouth_Large_Opened';
-
+// Куб использует изображение конкретной плитки на каждой из шести граней.
+// Внешняя геометрия и анимация существуют только пока плитка активна.
 let renderer = null;
 let canvas = null;
-let activeIcon = null;
-let activePivot = null;
-let activeMeshes = [];
-let tileTexture = null;
-let raf = 0;
-let lastFrame = 0;
-let mouthValue = 0;
-let lookX = 0;
-let lookY = 0;
-let targetLookX = 0;
-let targetLookY = 0;
-let modelPromise = null;
-let baseModel = null;
 let scene = null;
 let camera = null;
+let cube = null;
+let activeIcon = null;
+let activeTexture = null;
+let raf = 0;
+let startTime = 0;
+let lastFrame = 0;
 let resizeObserver = null;
+let hideTimer = 0;
+let generation = 0;
 
-function loadModel() {
-  if (!modelPromise) {
-    modelPromise = fetch(MODEL_URL, { cache: 'force-cache' })
-      .then(response => {
-        if (!response.ok) throw new Error('Не удалось загрузить 3D-модель: HTTP ' + response.status);
-        return response.arrayBuffer();
-      })
-      .then(buffer => new Promise((resolve, reject) => {
-        new GLTFLoader().parse(buffer, '', gltf => resolve(gltf.scene), reject);
-      }))
-      .then(model => {
-        // В GLB уже есть 26 настоящих FACS blendshape-морфов.
-        // Подгоняем модель один раз, а затем клонируем её для каждой плитки.
-        // GLB уже ориентирован правильно: Y — вверх, лицо смотрит вдоль +Z.
-        // Не вращаем модель: камера находится перед лицом на оси +Z.
-        model.rotation.set(0, 0, 0);
-        model.updateMatrixWorld(true);
-        const bounds = new THREE.Box3().setFromObject(model);
-        const center = bounds.getCenter(new THREE.Vector3());
-        const size = bounds.getSize(new THREE.Vector3());
-        const scale = 1.72 / Math.max(size.y, 0.001);
-        model.scale.setScalar(scale);
-        model.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
-        model.updateMatrixWorld(true);
-        return model;
-      });
-  }
-  return modelPromise;
-}
+const clock = new THREE.Clock();
 
 function ensureRenderer() {
   if (renderer) return;
+
   canvas = document.createElement('canvas');
   canvas.className = 'liquid-head-canvas';
   canvas.setAttribute('aria-hidden', 'true');
+  canvas.style.opacity = '0';
+
   renderer = new THREE.WebGLRenderer({
     canvas,
     alpha: true,
@@ -66,216 +33,193 @@ function ensureRenderer() {
     powerPreference: 'low-power',
     premultipliedAlpha: false
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.18;
+  renderer.setClearColor(0x000000, 0);
 
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(36, 1, 0.1, 30);
-  camera.position.set(0, 0, 2.85);
+  camera = new THREE.PerspectiveCamera(34, 1, 0.1, 20);
+  camera.position.set(0, 0, 3.15);
   camera.lookAt(0, 0, 0);
 
-  scene.add(new THREE.HemisphereLight(0xeaf2ff, 0x574b50, 2.05));
-  const key = new THREE.DirectionalLight(0xffffff, 2.5);
-  key.position.set(-2.2, 2.8, 3.2);
+  // Мягкий свет нужен только для ощущения объёма.
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x5b6478, 1.4));
+  const key = new THREE.DirectionalLight(0xffffff, 1.5);
+  key.position.set(-2, 3, 4);
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0xa9c9ff, 1.15);
-  fill.position.set(2.5, 0.2, 2.0);
-  scene.add(fill);
-  const rim = new THREE.DirectionalLight(0xffd5c6, 1.0);
-  rim.position.set(0.5, 1.4, -2.0);
-  scene.add(rim);
-}
-
-function applyTileTexture(model, image) {
-  if (tileTexture) {
-    tileTexture.dispose();
-    tileTexture = null;
-  }
-  if (!image || !image.complete || !image.naturalWidth) return;
-
-  tileTexture = new THREE.Texture(image);
-  tileTexture.colorSpace = THREE.SRGBColorSpace;
-  tileTexture.flipY = true;
-  tileTexture.wrapS = THREE.ClampToEdgeWrapping;
-  tileTexture.wrapT = THREE.ClampToEdgeWrapping;
-  tileTexture.minFilter = THREE.LinearMipmapLinearFilter;
-  tileTexture.magFilter = THREE.LinearFilter;
-  tileTexture.generateMipmaps = true;
-  tileTexture.needsUpdate = true;
-
-  model.traverse(object => {
-    if (!object.isMesh) return;
-    const materials = Array.isArray(object.material) ? object.material : [object.material];
-    for (const material of materials) {
-      if (!material) continue;
-      if (material.name === 'VitSkin') {
-        // На кожу натягивается ИМЕННО изображение этой плитки.
-        // Убираем металлический/хромовый отклик и vertex tint.
-        material.map = tileTexture;
-        material.color.set(0xd9a58f);
-        material.vertexColors = false;
-        material.metalness = 0;
-        material.roughness = 0.88;
-        material.normalMap = null;
-        material.roughnessMap = null;
-        material.metalnessMap = null;
-
-        // У исходной модели UV0 — развёртка человеческой кожи.
-        // Для изображения плитки используем отдельную фронтальную проекцию
-        // по координатам самой головы, а не пытаемся растянуть квадрат по UV-островам.
-        material.onBeforeCompile = shader => {
-          shader.vertexShader = shader.vertexShader.replace(
-            '#include <common>',
-            '#include <common>\nvarying vec2 vTileProjectionUv;\nvarying float vTileFrontMask;'
-          );
-          shader.vertexShader = shader.vertexShader.replace(
-            '#include <project_vertex>',
-            `// Координаты после morph targets: текстура двигается вместе с лицом и челюстью.
-            vTileProjectionUv = vec2(
-              0.5 + transformed.x / 0.2758,
-              (transformed.y - 1.4701) / 0.2758
-            );
-            vTileFrontMask = smoothstep(-0.035, 0.045, transformed.z);
-            #include <project_vertex>`
-          );
-          shader.fragmentShader = shader.fragmentShader.replace(
-            '#include <common>',
-            '#include <common>\nvarying vec2 vTileProjectionUv;\nvarying float vTileFrontMask;'
-          );
-          shader.fragmentShader = shader.fragmentShader.replace(
-            '#include <map_fragment>',
-            `#ifdef USE_MAP
-              vec2 tileUv = clamp(vTileProjectionUv, vec2(0.001), vec2(0.999));
-              vec4 tileColor = texture2D(map, tileUv);
-              diffuseColor.rgb = mix(diffuseColor.rgb, tileColor.rgb, vTileFrontMask);
-            #endif`
-          );
-        };
-        material.customProgramCacheKey = () => 'greeb-tile-front-projection-v2';
-        material.needsUpdate = true;
-      }
-    }
-  });
-}
-
-function collectMorphMeshes(model) {
-  const result = [];
-  model.traverse(object => {
-    if (object.isMesh && object.morphTargetDictionary && object.morphTargetInfluences) {
-      result.push(object);
-    }
-  });
-  return result;
-}
-
-function setMorph(name, value) {
-  for (const mesh of activeMeshes) {
-    const index = mesh.morphTargetDictionary[name];
-    if (index !== undefined) mesh.morphTargetInfluences[index] = value;
-  }
 }
 
 function resize() {
   if (!renderer || !activeIcon) return;
   const rect = activeIcon.getBoundingClientRect();
-  const width = Math.max(1, Math.round(rect.width * 1.3));
-  const height = Math.max(1, Math.round(rect.height * 1.3));
+  const width = Math.max(1, Math.round(rect.width * 1.7));
+  const height = Math.max(1, Math.round(rect.height * 1.7));
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
 }
 
+function disposeCube() {
+  if (cube && scene) {
+    scene.remove(cube);
+    cube.traverse(object => {
+      if (object.isMesh) {
+        object.geometry.dispose();
+        if (Array.isArray(object.material)) {
+          object.material.forEach(material => material.dispose());
+        } else {
+          object.material.dispose();
+        }
+      }
+    });
+  }
+  cube = null;
+  if (activeTexture) {
+    activeTexture.dispose();
+    activeTexture = null;
+  }
+}
+
+function createCube(image) {
+  disposeCube();
+  if (!image || !image.complete || !image.naturalWidth) {
+    throw new Error('Изображение плитки ещё не загружено');
+  }
+
+  activeTexture = new THREE.Texture(image);
+  activeTexture.colorSpace = THREE.SRGBColorSpace;
+  activeTexture.flipY = true;
+  activeTexture.wrapS = THREE.ClampToEdgeWrapping;
+  activeTexture.wrapT = THREE.ClampToEdgeWrapping;
+  activeTexture.minFilter = THREE.LinearMipmapLinearFilter;
+  activeTexture.magFilter = THREE.LinearFilter;
+  activeTexture.generateMipmaps = true;
+  activeTexture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  activeTexture.needsUpdate = true;
+
+  // BoxGeometry имеет отдельные UV-координаты для каждой стороны:
+  // вся картинка плитки целиком повторяется на каждой из 6 граней.
+  const geometry = new THREE.BoxGeometry(1.08, 1.08, 1.08);
+  const materials = Array.from({ length: 6 }, () => new THREE.MeshStandardMaterial({
+    map: activeTexture,
+    roughness: 0.72,
+    metalness: 0.0
+  }));
+
+  cube = new THREE.Group();
+  const mesh = new THREE.Mesh(geometry, materials);
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  cube.add(mesh);
+
+  // Небольшая прозрачная тень под кубом подчёркивает отрыв от плитки.
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.58, 40),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.2, depthWrite: false })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = -0.78;
+  shadow.scale.set(1, 0.48, 1);
+  cube.add(shadow);
+
+  cube.scale.setScalar(0.08);
+  cube.position.y = -0.08;
+  scene.add(cube);
+}
+
 async function showHead(detail) {
   const icon = detail && detail.icon;
-  if (!icon) return;
+  const image = detail && detail.image;
+  if (!icon || !image) return;
+
+  const myGeneration = ++generation;
+  clearTimeout(hideTimer);
   activeIcon = icon;
 
   try {
     ensureRenderer();
-    const base = await loadModel();
-    // Если курсор уже ушёл с плитки, не показываем запоздавшую модель.
     if (!icon.isConnected || activeIcon !== icon) return;
 
-    if (activePivot) scene.remove(activePivot);
-    if (tileTexture) {
-      tileTexture.dispose();
-      tileTexture = null;
+    createCube(image);
+    if (!icon.isConnected || activeIcon !== icon || myGeneration !== generation) {
+      disposeCube();
+      return;
     }
 
-    const model = base.clone(true);
-    activePivot = new THREE.Group();
-    activePivot.add(model);
-    scene.add(activePivot);
-    activeMeshes = collectMorphMeshes(model);
-    applyTileTexture(model, detail.image);
+    if (resizeObserver) resizeObserver.disconnect();
+    resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(icon);
 
-    activeIcon = icon;
     if (canvas.parentElement !== icon) icon.appendChild(canvas);
     resize();
-    mouthValue = 0;
+    canvas.style.opacity = '0';
+    requestAnimationFrame(() => {
+      if (activeIcon === icon && canvas) canvas.style.opacity = '1';
+    });
+
+    startTime = performance.now();
     lastFrame = 0;
     startLoop();
   } catch (error) {
-    console.error('[Greeb] 3D head load failed:', error);
+    console.error('[Greeb] 3D tile cube failed:', error);
     canvas?.remove();
     activeIcon = null;
   }
 }
 
-function moveHead(detail) {
-  if (!activeIcon || !detail) return;
-  targetLookX = (detail.x - 0.5) * 0.8;
-  targetLookY = (detail.y - 0.5) * 0.55;
+function moveHead() {
+  // Движение курсора не управляет кубом: вращение остаётся непрерывным и плавным.
 }
 
 function hideHead() {
-  targetLookX = 0;
-  targetLookY = 0;
+  if (!activeIcon) return;
+  const oldIcon = activeIcon;
   activeIcon = null;
-  // Даём плавно исчезнуть и не держим рендер постоянно.
-  setTimeout(() => {
+  generation++;
+  if (canvas) canvas.style.opacity = '0';
+
+  hideTimer = setTimeout(() => {
     if (activeIcon) return;
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
+    if (resizeObserver) resizeObserver.disconnect();
+    resizeObserver = null;
     if (canvas) canvas.remove();
-    if (activePivot && scene) scene.remove(activePivot);
-    activePivot = null;
-    activeMeshes = [];
-    if (tileTexture) {
-      tileTexture.dispose();
-      tileTexture = null;
-    }
-  }, 180);
+    disposeCube();
+    oldIcon?.classList.remove('cube-hover-active');
+  }, 190);
 }
 
 function renderFrame(now) {
   raf = 0;
-  if (!renderer || !activeIcon || !activePivot) return;
+  if (!renderer || !activeIcon || !cube) return;
 
-  const dt = lastFrame ? Math.min(0.06, (now - lastFrame) / 1000) : 1 / 60;
+  const elapsed = (now - startTime) / 1000;
+  const dt = lastFrame ? Math.min(0.05, (now - lastFrame) / 1000) : 1 / 60;
   lastFrame = now;
 
-  const raw = Math.max(0, Math.min(1, Number(window.__gmtMouthLevel) || 0));
-  const attack = 1 - Math.exp(-dt * 25);
-  const release = 1 - Math.exp(-dt * 8);
-  mouthValue += (raw - mouthValue) * (raw > mouthValue ? attack : release);
+  // Упругий подъём: куб ускоряется вниз, мягко приземляется и снова взлетает.
+  const bouncePhase = (elapsed * 1.22) % 1;
+  const bounce = Math.pow(Math.max(0, Math.sin(bouncePhase * Math.PI)), 0.82);
+  const settle = Math.exp(-elapsed * 5.2);
+  const appear = 1 - settle;
 
-  // Два полноценных morph target-а: опускание челюсти и широкое раскрытие рта.
-  // Дополнительный запас амплитуды делает движение заметным даже на маленькой плитке.
-  const jaw = Math.min(1.18, mouthValue * 1.28);
-  const open = Math.min(1.12, mouthValue * 1.08);
-  setMorph(MORPH_JAW, jaw);
-  setMorph(MORPH_OPEN, open);
-  setMorph('aa_02', mouthValue * 0.34);
+  const impact = Math.pow(Math.max(0, Math.cos(bouncePhase * Math.PI * 2)), 18);
+  const squashY = 1 - impact * 0.16;
+  const stretchXZ = 1 + impact * 0.075;
 
-  lookX += (targetLookX - lookX) * (1 - Math.exp(-dt * 7));
-  lookY += (targetLookY - lookY) * (1 - Math.exp(-dt * 7));
-  activePivot.rotation.y = -lookX;
-  activePivot.rotation.x = lookY;
+  const targetScale = 0.08 + appear * 0.92;
+  const scale = targetScale * (1 + bounce * 0.035);
+  cube.scale.set(scale * stretchXZ, scale * squashY, scale * stretchXZ);
+  cube.position.y = -0.13 + bounce * 0.34;
 
-  resize();
+  // Несколько несинхронных осей дают живое кувыркание без резких рывков.
+  cube.rotation.x += dt * 0.72;
+  cube.rotation.y += dt * 1.08;
+  cube.rotation.z += dt * 0.43;
+  cube.rotation.x += Math.sin(elapsed * 1.7) * dt * 0.18;
+  cube.rotation.z += Math.cos(elapsed * 1.3) * dt * 0.12;
+
   renderer.render(scene, camera);
   raf = requestAnimationFrame(renderFrame);
 }
