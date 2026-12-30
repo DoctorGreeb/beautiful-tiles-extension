@@ -328,8 +328,7 @@
       title.textContent = tile.title;
       el.appendChild(icon);
       el.appendChild(title);
-      // Наклоняем плитку вслед за курсором: координаты задаются CSS-переменными,
-      // а сама анимация выполняется композитором без постоянного JS-цикла.
+      // Курсор задаёт небольшой наклон 3D-плитки и положение блика.
       el.addEventListener('pointermove', (e) => {
         if (e.pointerType === 'touch') return;
         const rect = el.getBoundingClientRect();
@@ -1799,12 +1798,9 @@
 
   // Отдельный режим процедурных эффектов. Все формы строятся математически
   // каждый кадр, без заранее подготовленных изображений.
-  const ALLOWED_EFFECTS = ['fractals','aurora','orbitals','plasma','attractor','interference','magnetic','mobius','gyroid','knot','voronoi','coral','hyperflower','klein','supernova','turbulence','quantum','harmonics','icefield','schwarz','cellular','menger','quasar','exoplanets','lensing','penrose','topography','pulsar','nebula','wormhole','quasiworld','hyperbolic','substitution','cellularLife','projection5d','knot4d','knot4d'];
+  const ALLOWED_EFFECTS = ['fractals','aurora','orbitals','plasma','attractor','interference','magnetic','mobius','gyroid','knot','voronoi','coral','hyperflower','klein','supernova','turbulence','quantum','harmonics','icefield','schwarz','cellular','menger','quasar','exoplanets','lensing','penrose','topography','pulsar','nebula','wormhole','quasiworld','hyperbolic','substitution','cellularLife','projection5d'];
   let effectMode = ALLOWED_EFFECTS.includes(localStorage.getItem('gmt_effect'))
     ? localStorage.getItem('gmt_effect') : 'fractals';
-  // Кэш пространственных коэффициентов: дорогая тригонометрия квазикристалла
-  // вычисляется один раз при изменении размера canvas, а не на каждом кадре.
-  let quasiworldCache = null;
 
   function drawProceduralEffect(ctx, w, h, time, c1, c2) {
     const cx = w * 0.5, cy = h * 0.5;
@@ -2439,105 +2435,39 @@
       ctx.beginPath();for(let k=0;k<5;k++){const a=k*Math.PI/5+time*.035,r=Math.min(w,h)*(.12+.025*Math.sin(time*.7+k+kick));
         ctx.moveTo(cx-Math.cos(a)*r,cy-Math.sin(a)*r);ctx.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r);}
       ctx.strokeStyle=c2;ctx.globalAlpha=.5+kick*.25;ctx.lineWidth=1+treble;ctx.stroke();
-    } else if (effectMode === 'knot4d') {
-      // Кривая (3,5) на клиффордовой поверхности в R4.
-      // Вращаем шесть плоскостей 4D и проецируем в 2D с перспективой по скрытым осям.
-      const base=Math.min(w,h),scale=base*.34*(1+bass*.035+kick*.09),rot=[
-        time*.28+kick*.1,time*.21,time*.17+bass*.06,time*.24,time*.13,time*.19
-      ],planes=[[0,1],[0,2],[0,3],[1,2],[1,3],[2,3]],segments=720;
-      const project=(u,v)=>{
-        let p=[Math.cos(u),Math.sin(u),Math.cos(v),Math.sin(v)];
-        for(let k=0;k<planes.length;k++){const [i,j]=planes[k],a=rot[k],co=Math.cos(a),si=Math.sin(a),x=p[i],y=p[j];p[i]=x*co-y*si;p[j]=x*si+y*co;}
-        const depth=2.9-p[2]*.48-p[3]*.34,fac=scale/depth;
-        return {x:cx+p[0]*fac,y:cy+p[1]*fac,z:(p[2]+p[3])*.5};
-      };
-      // Проецируем сетку тора: это поверхность, на которой живёт 4D-узел.
-      for(let family=0;family<2;family++)for(let line=0;line<28;line++){
-        ctx.beginPath();for(let n=0;n<=120;n++){const t=n/120*Math.PI*2,p=family===0?project(t,line/28*Math.PI*2):project(line/28*Math.PI*2,t);
-          if(n===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);}
-        ctx.strokeStyle=(line+family)%2?c1:c2;ctx.globalAlpha=.09+((line%5)/5)*.08+treble*.045;ctx.lineWidth=.65;ctx.stroke();}
-      // Главная торическая кривая (3,5), с градиентом глубины и ударными узлами.
-      let points=[];for(let i=0;i<=segments;i++){const t=i/segments*Math.PI*2;points.push(project(3*t,5*t));}
-      for(let i=0;i<segments;i++){const a=points[i],b=points[i+1],depth=(a.z+b.z)*.5;
-        ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.strokeStyle=depth>0?c1:c2;
-        ctx.globalAlpha=.5+Math.max(-.25,Math.min(.25,depth*.18))+treble*.12+kick*.13;
-        ctx.lineWidth=1.25+kick*1.7+(depth+1)*.35;ctx.shadowColor=depth>0?c1:c2;ctx.shadowBlur=kick*7;ctx.stroke();}
-      ctx.shadowBlur=0;
-      // Светящиеся маркеры подчёркивают моменты, когда кривая проходит вблизи себя в проекции.
-      for(let i=0;i<segments;i+=18){const p=points[i];ctx.beginPath();ctx.arc(p.x,p.y,1.1+kick*1.5,0,Math.PI*2);
-        ctx.fillStyle=i%36?c1:c2;ctx.globalAlpha=.45+treble*.2+kick*.2;ctx.fill();}
-      ctx.beginPath();ctx.arc(cx,cy,base*(.012+kick*.006),0,Math.PI*2);ctx.fillStyle='#fff';
-      ctx.globalAlpha=.78;ctx.shadowColor=c2;ctx.shadowBlur=16+kick*22;ctx.fill();
     } else if (effectMode === 'quasiworld') {
-      // Суммы восьми волн предварительно разложены на sin/cos-компоненты.
-      // На кадре остаются только несколько умножений на ячейку вместо 16 cos().
-      const base=Math.min(w,h),step=Math.max(3,Math.floor(base/230)),scale=base*.012;
-      const cols=Math.ceil(w/step),rows=Math.ceil(h/step),count=cols*rows,phase=time*.19+kick*.55;
-      if(!quasiworldCache||quasiworldCache.w!==w||quasiworldCache.h!==h||quasiworldCache.step!==step){
-        const fc=new Float32Array(count),fs=new Float32Array(count),dc=new Float32Array(count),ds=new Float32Array(count);
-        let index=0;
-        for(let gy=0;gy<rows;gy++)for(let gx=0;gx<cols;gx++){
-          const X=(gx*step-cx)/scale,Y=(gy*step-cy)/scale;let fCos=0,fSin=0,dCos=0,dSin=0;
-          for(let k=0;k<8;k++){const a=k*Math.PI/8,q=X*Math.cos(a)+Y*Math.sin(a),sign=k%2?-1:1;
-            fCos+=Math.cos(q);fSin+=Math.sin(q)*sign;
-            const d=q*1.618+k*.17;dCos+=Math.cos(d);dSin+=Math.sin(d);}
-          fc[index]=fCos;fs[index]=fSin;dc[index]=dCos;ds[index]=dSin;index++;
-        }
-        quasiworldCache={w,h,step,cols,rows,fc,fs,dc,ds};
-      }
-      const cache=quasiworldCache,cp=Math.cos(phase),sp=Math.sin(phase),cd=Math.cos(phase*.63),sd=Math.sin(phase*.63);
-      const threshold=.34+mid*.12+kick*.2;
-      let index=0;
-      for(let gy=0;gy<cache.rows;gy++){const y=gy*step;
-        for(let gx=0;gx<cache.cols;gx++,index++){
-          const field=cache.fc[index]*cp-cache.fs[index]*sp;
-          const detailField=cache.dc[index]*cd+cache.ds[index]*sd;
-          const ridge=Math.abs(field),edge=Math.abs(detailField);
-          if(ridge<threshold||edge<.16+treble*.08){const strength=Math.max(0,1-ridge/threshold);
-            ctx.globalAlpha=.2+strength*.48+kick*.12;ctx.fillStyle=(Math.round(detailField*2)&1)?c1:c2;
-            ctx.fillRect(gx*step,y,step*(.7+strength*.45),step*(.7+Math.max(0,1-edge)*.35));}
-        }
-      }
+      // Восьмикратная квазипериодическая структура: сумма волн по восьми
+      // иррационально-связанным направлениям даёт узор без повторяющейся ячейки.
+      const base=Math.min(w,h),step=Math.max(3,Math.floor(base/230)),scale=base*(.012+bass*.0015),phase=time*.19+kick*.55;
+      const dirs=8,threshold=.34+mid*.12+kick*.2;
+      for(let y=0;y<h;y+=step){for(let x=0;x<w;x+=step){
+        const X=(x-cx)/scale,Y=(y-cy)/scale;let field=0,detailField=0;
+        for(let k=0;k<dirs;k++){const a=k*Math.PI/dirs+Math.sin(time*.07+k)*.012;
+          const q=X*Math.cos(a)+Y*Math.sin(a);field+=Math.cos(q+phase*(k%2?1:-1));
+          detailField+=Math.cos(q*1.618-phase*.63+k*.17);}
+        const ridge=Math.abs(field),edge=Math.abs(detailField);
+        if(ridge<threshold||edge<.16+treble*.08){ctx.globalAlpha=.2+Math.max(0,1-ridge/threshold)*.48+kick*.12;
+          ctx.fillStyle=(Math.round(detailField*2)&1)?c1:c2;ctx.fillRect(x,y,step*(.7+Math.max(0,1-ridge/threshold)*.45),step*(.7+Math.max(0,1-edge)*.35));}
+      }}
       ctx.globalAlpha=.34+kick*.2;ctx.lineWidth=1+treble*.5;ctx.strokeStyle=c2;
       for(let k=0;k<8;k++){const a=k*Math.PI/8+time*.018,r=base*(.13+.018*Math.sin(time*.5+k));
         ctx.beginPath();ctx.moveTo(cx-Math.cos(a)*r,cy-Math.sin(a)*r);ctx.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r);ctx.stroke();}
     } else if (effectMode === 'hyperbolic') {
-      // Гиперболическая "сфера-паутина": плотная система геодезических
-      // Пуанкаре, орбитальных узлов и вложенных гиперболических контуров.
-      const base=Math.min(w,h),R=base*.475*(1+kick*.018),spin=time*.026+bass*.018,N=56;
+      // Геодезические Пуанкаре: дуги окружностей, ортогональных границе диска.
+      const base=Math.min(w,h),R=base*.47*(1+kick*.025),spin=time*.035+bass*.025;
       ctx.save();ctx.translate(cx,cy);
-      ctx.beginPath();ctx.arc(0,0,R,0,Math.PI*2);ctx.strokeStyle=c2;ctx.globalAlpha=.72;ctx.lineWidth=1.6;ctx.stroke();
-      const boundary=a=>({x:Math.cos(a)*R,y:Math.sin(a)*R});
-      const geodesic=(a,b,color,alpha,width)=>{
-        const delta=((b-a+Math.PI*3)%(Math.PI*2))-Math.PI;
-        if(Math.abs(delta)<.012||Math.abs(delta)>Math.PI-.035)return;
-        const mid=a+delta*.5,dist=R/Math.cos(delta*.5),rad=R*Math.tan(Math.abs(delta*.5));
-        const ox=Math.cos(mid)*dist,oy=Math.sin(mid)*dist;
-        const p1=boundary(a),p2=boundary(b);
-        const start=Math.atan2(p1.y-oy,p1.x-ox),end=Math.atan2(p2.y-oy,p2.x-ox);
-        const cw=(end-start+Math.PI*2)%(Math.PI*2),ccw=cw-Math.PI*2;
-        const test1=start+cw*.5,test2=start+ccw*.5;
-        const d1=Math.hypot(ox+Math.cos(test1)*rad,oy+Math.sin(test1)*rad);
-        const d2=Math.hypot(ox+Math.cos(test2)*rad,oy+Math.sin(test2)*rad);
-        ctx.beginPath();ctx.arc(ox,oy,rad,start,end,d2<d1);
-        ctx.strokeStyle=color;ctx.globalAlpha=alpha;ctx.lineWidth=width;ctx.stroke();
-      };
-      // Несколько иррационально смещённых семейств создают гиперболическую мозаику.
-      const offsets=[1,2,3,5,8,11,15,19,23];
-      for(let i=0;i<N;i++){const a=spin+i*Math.PI*2/N;
-        for(let k=0;k<offsets.length;k++){const off=offsets[k],b=a+off*Math.PI*2/N+Math.sin(time*.11+i*.31+k)*.003;
-          geodesic(a,b,(i+k)%2?c1:c2,.11+(k%4)*.035+treble*.035+kick*.055,.65+(k%3)*.28+kick*.3);}}
-      // Концентрические гиперболические кольца с дробным шагом и контрастными узлами.
-      for(let ring=1;ring<=13;ring++){const rr=R*(1-Math.pow(.79,ring))*(1+bass*.018+kick*.035);
-        ctx.beginPath();ctx.arc(0,0,rr,0,Math.PI*2);ctx.strokeStyle=ring%3===0?c2:c1;
-        ctx.globalAlpha=.075+ring*.012+kick*.045;ctx.lineWidth=ring%3===0?1.35:.7;ctx.stroke();}
-      // Звёздчатые вершины подчёркивают 7-кратную симметрию.
-      for(let ring=1;ring<=4;ring++)for(let i=0;i<28;i++){const a=i*Math.PI*2/28+spin*(ring%2?1:-1),rr=R*(.2+ring*.16),x=Math.cos(a)*rr,y=Math.sin(a)*rr;
-        ctx.beginPath();ctx.arc(x,y,1+ring*.45+kick,0,Math.PI*2);ctx.fillStyle=(i+ring)%2?c1:c2;
-        ctx.globalAlpha=.25+treble*.12+kick*.15;ctx.fill();}
-      ctx.beginPath();for(let i=0;i<14;i++){const a=i*Math.PI/7+spin*.7,rr=R*(.12+.025*Math.sin(time+i));
-        ctx.moveTo(Math.cos(a)*rr,Math.sin(a)*rr);ctx.lineTo(Math.cos(a+Math.PI/7)*R*.91,Math.sin(a+Math.PI/7)*R*.91);}
-      ctx.strokeStyle=c2;ctx.globalAlpha=.28+kick*.15;ctx.lineWidth=1+treble*.45;ctx.stroke();
+      ctx.beginPath();ctx.arc(0,0,R,0,Math.PI*2);ctx.strokeStyle=c2;ctx.globalAlpha=.55;ctx.lineWidth=1.4;ctx.stroke();
+      const families=18;
+      for(let i=0;i<families;i++){const a=spin+i*Math.PI/families,delta=.13+(i%6)*.095;
+        for(let sign of [-1,1]){const mid=a+sign*delta,half=delta*.88,center=R/Math.cos(half),rad=R*Math.tan(half);
+          const ox=Math.cos(mid)*center,oy=Math.sin(mid)*center;
+          const start=mid-Math.PI/2-half,end=mid-Math.PI/2+half;
+          ctx.beginPath();ctx.arc(ox,oy,Math.abs(rad),start,end,false);
+          ctx.strokeStyle=(i+ (sign>0?1:0))%2?c1:c2;ctx.globalAlpha=.16+(i%5)*.045+treble*.1+kick*.08;
+          ctx.lineWidth=.8+(i%4)*.35;ctx.stroke();}
+      }
+      for(let ring=1;ring<=7;ring++){const rr=R*(1-Math.pow(.72,ring))*(1+bass*.025);
+        ctx.beginPath();ctx.arc(0,0,rr,0,Math.PI*2);ctx.strokeStyle=ring%2?c1:c2;ctx.globalAlpha=.09+ring*.018+kick*.07;ctx.lineWidth=.8;ctx.stroke();}
       ctx.restore();
     } else if (effectMode === 'substitution') {
       // Самоподобная замена золотых треугольников: два потомка на каждом шаге.
@@ -2575,14 +2505,14 @@
       for(let x=0;x<=cols;x+=4){ctx.beginPath();ctx.moveTo(x*cell,0);ctx.lineTo(x*cell,h);ctx.stroke();}
     } else if (effectMode === 'projection5d') {
       // 5D гиперкуб: 32 вершины, 80 рёбер, вращение сразу в нескольких плоскостях.
-      const base=Math.min(w,h),scale=base*.54*(1+bass*.045+kick*.1),angles=[
+      const base=Math.min(w,h),scale=base*.31*(1+bass*.045+kick*.1),angles=[
         time*.31, time*.23+kick*.12, time*.19, time*.27+bass*.1, time*.14, time*.21
       ];
       const vertices=[];
       for(let mask=0;mask<32;mask++){let v=[];for(let d=0;d<5;d++)v.push((mask>>d&1)?1:-1);
         const planes=[[0,1],[0,2],[1,3],[2,4],[3,4],[1,4]];
         for(let p=0;p<planes.length;p++){const [i,j]=planes[p],a=angles[p],co=Math.cos(a),si=Math.sin(a),u=v[i],q=v[j];v[i]=u*co-q*si;v[j]=u*si+q*co;}
-        const depth=2.95-v[2]*.24-v[3]*.2-v[4]*.18,fac=scale/depth;
+        const depth=3.25-v[2]*.23-v[3]*.18-v[4]*.16,fac=scale/depth;
         vertices.push({x:cx+v[0]*fac,y:cy+v[1]*fac,z:(v[2]+v[3]+v[4])/3});}
       ctx.lineCap='round';ctx.lineJoin='round';
       for(let i=0;i<32;i++)for(let d=0;d<5;d++){const j=i^(1<<d);if(j<=i)continue;
