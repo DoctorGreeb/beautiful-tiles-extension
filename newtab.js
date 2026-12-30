@@ -1627,6 +1627,31 @@
   window.addEventListener('resize', resizeCanvases);
 
   // ========== SPOTIFY ==========
+  const spotifyPresets = [["Nu Metal","Nu Metal Era","37i9dQZF1DXcfZ6moR6J0G"],["Nu Metal","Nu Metal Real Hits","5s9I7aXdnByCjZx59dcpJh"],["Nu Metal","Hectic Alternative Metal Mix","37i9dQZF1EIgBWHw8MXMvQ"],["Nu Metal","All Things Metal — Heavy / Nu Metal / Metalcore","27qH0CR6waZsRK2iE8Hqvi"],["Nu Metal","90s–00s Metal, Grunge & Nu Metal","1hKNLqMWLFckXIl5OcsUip"],["Alternative Metal","Metalcore","21mfDIn0Fx4LyDFahGKrhD"],["Alternative Metal","Metalcore / Screamo / Postcore / Hardcore","2miYsgjo06iRIsdq2Mshgm"],["Alternative Metal","Canadian Metalcore / Rock / Pop Punk","2lMJdCfUgY6gAcBkEYlaIT"],["Alternative Metal","Hardcore / Metalcore / Alternative","3xhfgLU67Er3EMAxT5QMdX"],["Alternative Metal","Blast Beat — Metalcore / Nu Metal / Pop Punk","7uKoDiwNqg0PSI4WkJxtjS"],["Alternative Rock","Angry Rock Mix","37i9dQZF1EIhPEivbiO6xe"],["Alternative Rock","Alternative Rock Mix","37i9dQZF1E4CPogRGAbHk2"],["Alternative Rock","Alternative Rock — De Music","0qiJ6HgvYPhTIZh3LxKu9x"],["Alternative Rock","Top 100 Alternative Rock Songs","4q2NzGlz5Nn6kB6Dh2vBKX"],["Alternative Rock","Alternative Rock 2026","1nyd7oaHJQ1eaToqBWNjbF"],["Alternative Rock","New Alternative Rock 2026","6Vofp0AwacnJ1cd5lfdbp5"],["Alternative Rock","Alternative Rock — 2000s","02r00WBLcwmrKQkrUqDrdq"],["Alternative Rock","90s–Present Rock: Alt / Metal / Grunge","5Las5uuvx1dqst9Nbawkbv"],["Alternative Rock","The Only Alternative Rock Playlist You Need","54NPBlQd8yVlLN1B8Qla3Z"],["Alternative Rock","Alternative Rock / Indie / New Wave","5n6DCYLLssNZsQ9DiWSAJk"],["Rock & Metal","50 Best Hard Rock Songs of All Time","0tUlEeTztvrzvuTa2rGsaI"],["Rock & Metal","Hard Rock Music Workout Party","6b9QGSWgki4a0XndkmZLli"],["Rock & Metal","Rock / Metal / Alternative","0w9jclfznUtiYE1EmvQpsH"],["Rock & Metal","Rock, Punk and Alternative Rock","7bCqbkUwSHJMwYdXuoWmax"],["Rock & Metal","Hard Rock / Metal Indie","04AuV6Ti7SkF9yGOGY9dsF"],["Rock & Metal","Grunge and Classic Rock","5TpEce0f3dY3znmnYUCXvh"],["Rock & Metal","Hard Rock / Grunge / Blues","5sRWCnCKz3pqKNOXjoloMx"],["Rock & Metal","Classic Rock Essentials","1YQJGVYX3W2X9crfK24Vro"],["Rock & Metal","Classic Rock — Deep Cuts","0x6F3iUfFW0pyAlXlgUxVk"],["Rock & Metal","Hard Rock / Punk / Grunge","0uhXY207fbzeF1WqNKG7Wi"],["Punk & Pop Punk","Today's Punk","37i9dQZF1DXdOAw8BT7AHt"],["Punk & Pop Punk","Punk Rock — Mindysan","0TFZ55Sgu6q3meLOjRexRo"],["Punk & Pop Punk","Punk Rock — Acclaimed Music","6oXdxoCBoDcX5FWJi7kc2v"],["Punk & Pop Punk","Punk / Goth / Post Punk / Hardcore","2PdDOTD8xiQc2rMYTrUhDV"],["Punk & Pop Punk","Ultimate Punk","1Y0r8II2PAGMN6DnxYil8Q"],["Punk & Pop Punk","Punk Playlist","5I70sI8EO34DWAKjJW6W8V"],["Punk & Pop Punk","Pop Punk Ecstasy","09x4PqfMBz5SyvA10O3Qhd"],["Punk & Pop Punk","Pop Punk — FeelsLikeMusic","7oihc5oLEdtTOFB2iAUD3Y"],["Punk & Pop Punk","Pop Punk Covers","02Ub4Wspu3YCNtuk6KXygS"],["Punk & Pop Punk","2000s Pop Punk / Emo / Post-Hardcore","3desIplja4oaRyRzUIEkuf"],["Punk & Pop Punk","MTV Rocks — Pop Punk / Alternative","2UwoubD8yJMGvEuv2M7g30"],["Emo & Post-Hardcore","Alternative Emo Mix","37i9dQZF1EIdtr56ell4am"],["Emo & Post-Hardcore","A Day To Remember Mix","1pLkHqQqUCos3AuyufXkWt"],["Emo & Post-Hardcore","Yellowcard Mix","09KcSI2YG17tbpoXVDOAoh"],["Emo & Post-Hardcore","Plain White T's Mix","6i3xWhmKMBT2Qb84Fczfhc"],["Emo & Post-Hardcore","Linkin Park Sound Influence","3za7gbHkfT9hoamLmoJOJh"],["Emo & Post-Hardcore","Rock for People — Official","41nWIGAE8gI9sZNC1f4nSs"],["Mixed Rock","Alt Rock / Pop Punk / Post Grunge / Nu Metal","3zoYAu4jNarvpSQ8KcvNuu"],["Mixed Rock","90s–Now Alternative Rock Hidden Gems","1GWrHfQ2VpBXAcmD5jvWhj"],["Mixed Rock","Rock / Punk / Alternative — Indie Selection","5AbpRsRjcHi7vIDslncfSo"]];
+  const spotifyPreset = document.getElementById('spotifyPreset');
+  if (spotifyPreset) {
+    const groups = {};
+    spotifyPresets.forEach(function(item) {
+      if (!groups[item[0]]) {
+        groups[item[0]] = document.createElement('optgroup');
+        groups[item[0]].label = item[0];
+        spotifyPreset.appendChild(groups[item[0]]);
+      }
+      const option = document.createElement('option');
+      option.value = 'https://open.spotify.com/playlist/' + item[2];
+      option.textContent = item[1];
+      groups[item[0]].appendChild(option);
+    });
+    spotifyPreset.addEventListener('change', function() {
+      const embedUrl = toSpotifyEmbed(spotifyPreset.value);
+      if (embedUrl && spotifyEmbed) {
+        spotifyEmbed.src = embedUrl;
+        if (spotifyLink) spotifyLink.value = spotifyPreset.value;
+        chrome.storage.local.set({ spotify_embed: embedUrl });
+      }
+    });
+  }
+
   const spotifyPeek = document.getElementById('spotifyPeek');
   let spotifyCollapseTimer = null;
 
