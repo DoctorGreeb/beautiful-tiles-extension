@@ -984,6 +984,71 @@
   }
 
 
+  // Шесть независимых кадров текстур: каждая грань получает собственную
+  // скорость вращения, фазу и цветовой сдвиг.
+  const cubeFaceTextures = Array.from({ length: 6 }, function() {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 384;
+    return canvas;
+  });
+
+  // Переносит текстуру на перспективный треугольник через аффинное преобразование.
+  function drawTextureTriangle(ctx, texture, src, dst) {
+    const x0=src[0][0], y0=src[0][1], x1=src[1][0], y1=src[1][1], x2=src[2][0], y2=src[2][1];
+    const u0=dst[0][0], v0=dst[0][1], u1=dst[1][0], v1=dst[1][1], u2=dst[2][0], v2=dst[2][1];
+    const den=x0*(y1-y2)+x1*(y2-y0)+x2*(y0-y1);
+    if (Math.abs(den)<0.00001) return;
+    const a=(u0*(y1-y2)+u1*(y2-y0)+u2*(y0-y1))/den;
+    const c=(u0*(x2-x1)+u1*(x0-x2)+u2*(x1-x0))/den;
+    const e=(u0*(x1*y2-x2*y1)+u1*(x2*y0-x0*y2)+u2*(x0*y1-x1*y0))/den;
+    const b=(v0*(y1-y2)+v1*(y2-y0)+v2*(y0-y1))/den;
+    const d=(v0*(x2-x1)+v1*(x0-x2)+v2*(x1-x0))/den;
+    const f=(v0*(x1*y2-x2*y1)+v1*(x2*y0-x0*y2)+v2*(x0*y1-x1*y0))/den;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(u0,v0); ctx.lineTo(u1,v1); ctx.lineTo(u2,v2); ctx.closePath();
+    ctx.clip();
+    ctx.transform(a,b,c,d,e,f);
+    ctx.drawImage(texture,0,0);
+    ctx.restore();
+  }
+
+  function drawTextureOnCubeFace(ctx, texture, points) {
+    const s=texture.width;
+    const source=[[0,0],[s,0],[s,s],[0,s]];
+    // Два треугольника точно заполняют четырёхугольник с перспективой.
+    drawTextureTriangle(ctx,texture,[source[0],source[1],source[2]],[points[0],points[1],points[2]]);
+    drawTextureTriangle(ctx,texture,[source[0],source[2],source[3]],[points[0],points[2],points[3]]);
+  }
+
+  function updateCubeFaceTexture(texture, source, faceIndex, time, beat, dimension) {
+    const c=texture.getContext('2d'), s=texture.width;
+    const speed=[0.31,-0.24,0.42,-0.36,0.19,-0.47][faceIndex];
+    const phase=faceIndex*Math.PI/3;
+    const zoom=1.04+Math.sin(time*0.8+phase)*0.12+beat*0.035;
+    c.clearRect(0,0,s,s);
+    c.save();
+    c.translate(s/2,s/2);
+    // Каждая сторона крутит собственный экземпляр анимации независимо.
+    c.rotate(time*speed+phase+(dimension==='6d'?Math.sin(time*0.55+phase)*0.28:0));
+    c.scale(zoom,zoom);
+    c.globalAlpha=0.98;
+    c.filter='hue-rotate('+Math.round(faceIndex*53+Math.sin(time+phase)*24)+'deg) saturate(1.25) contrast(1.08)';
+    c.drawImage(source, -s/2, -s/2, s, s);
+    c.filter='none';
+    c.restore();
+    // Лёгкий движущийся блик подчёркивает отдельную живую поверхность грани.
+    const glow=c.createLinearGradient(
+      (Math.sin(time*0.7+phase)+1)*s*0.5,0,
+      (Math.cos(time*0.7+phase)+1)*s*0.5,s
+    );
+    glow.addColorStop(0,'rgba(255,255,255,0)');
+    glow.addColorStop(0.5,'rgba(255,255,255,'+(0.035+beat*0.07)+')');
+    glow.addColorStop(1,'rgba(255,255,255,0)');
+    c.fillStyle=glow;
+    c.fillRect(0,0,s,s);
+  }
+
   // Превращает уже нарисованный фрактал в объёмную композицию.
   // 3D строится из перспективных слоёв-экструзии, 4D — из вращающихся срезов
   // дополнительной оси W. Все слои двигаются непрерывно и усиливаются басом.
@@ -1018,31 +1083,22 @@
         return {pts:pts,index:index,depth:pts.reduce((a,p)=>a+p[2],0)/4};
       }).sort((a,b)=>a.depth-b.depth);
       ordered.forEach(function(face){
+        const faceIndex=face.index;
+        const texture=cubeFaceTextures[faceIndex];
+        updateCubeFaceTexture(texture,source,faceIndex,time,beat,fractalDimension);
         const pts=face.pts;
-        // Координаты вершин заданы относительно центра куба. Рисуем весь
-        // исходный кадр в центрированную систему координат и обрезаем его
-        // контуром грани — так текстура не смещается в правый нижний угол.
+        // Текстура проецируется на оба треугольника грани, поэтому перспектива
+        // и вращение куба деформируют её как настоящую натянутую поверхность.
+        drawTextureOnCubeFace(ctx,texture,pts);
         ctx.save();
-        // Центр уже установлен в начале renderFractalDimension().
-        // Повторный translate(cx, cy) сдвигал каждую грань на половину экрана.
         ctx.beginPath();
         ctx.moveTo(pts[0][0],pts[0][1]);
         for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i][0],pts[i][1]);
         ctx.closePath();
-        ctx.clip();
-        ctx.globalAlpha=0.76+beat*0.18;
-        ctx.drawImage(source,-cx,-cy,w,h);
-        ctx.restore();
-        ctx.save();
-        // Рисуем контур в той же центрированной системе координат.
-        ctx.beginPath();
-        ctx.moveTo(pts[0][0],pts[0][1]);
-        for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i][0],pts[i][1]);
-        ctx.closePath();
-        ctx.strokeStyle=face.index%2?c2:c1;
+        ctx.strokeStyle=faceIndex%2?c2:c1;
         ctx.lineWidth=Math.max(1.5,Math.min(w,h)*0.0025);
-        ctx.globalAlpha=0.72+beat*0.22;
-        ctx.shadowColor=face.index%2?c2:c1;
+        ctx.globalAlpha=0.78+beat*0.2;
+        ctx.shadowColor=faceIndex%2?c2:c1;
         ctx.shadowBlur=14+beat*18;
         ctx.stroke();
         ctx.restore();
