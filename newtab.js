@@ -193,6 +193,8 @@
 
   const btnFromBookmarks = document.getElementById('btnFromBookmarks');
   if (btnFromBookmarks) btnFromBookmarks.addEventListener('click', () => openBookmarksModal(editingId));
+  const btnFromHistory = document.getElementById('btnFromHistory');
+  if (btnFromHistory) btnFromHistory.addEventListener('click', () => openHistoryModal(editingId));
 
   const btnAutoFavicon = document.getElementById('btnAutoFavicon');
   if (btnAutoFavicon) btnAutoFavicon.addEventListener('click', () => {
@@ -246,8 +248,19 @@
 
   function openBookmarksModal(forTileId) {
     bookmarksModal.dataset.forTile = forTileId || '';
+    bookmarksModal.dataset.source = 'bookmarks';
+    document.getElementById('bookmarkPickerTitle').textContent = 'Выбрать из закладок';
+    document.getElementById('bookmarkSearch').placeholder = 'Поиск закладок...';
     bookmarksModal.classList.add('open');
     loadBookmarksList('');
+  }
+  function openHistoryModal(forTileId) {
+    bookmarksModal.dataset.forTile = forTileId || '';
+    bookmarksModal.dataset.source = 'history';
+    document.getElementById('bookmarkPickerTitle').textContent = 'Выбрать из истории';
+    document.getElementById('bookmarkSearch').placeholder = 'Поиск по истории...';
+    bookmarksModal.classList.add('open');
+    loadHistoryList('');
   }
   function closeBookmarksModal() {
     bookmarksModal.classList.remove('open');
@@ -276,75 +289,94 @@
         }
       }
       walk(tree);
-      const q = (query || '').toLowerCase();
-      const filtered = q
-        ? flat.filter(function(b) {
-            return ((b.title || '').toLowerCase().indexOf(q) >= 0) || ((b.url || '').toLowerCase().indexOf(q) >= 0);
-          })
-        : flat;
-      list.innerHTML = '';
-      if (!filtered.length) {
-        list.innerHTML = '<div class="bm-empty">Ничего не найдено</div>';
+      renderPickerItems(flat, query);
+    });
+  }
+
+  function loadHistoryList(query) {
+    const list = document.getElementById('bookmarksList');
+    if (!list) return;
+    list.innerHTML = '<div class="bm-loading">Загрузка истории…</div>';
+    chrome.history.search({ text: '', startTime: 0, maxResults: 5000 }, function(items) {
+      if (chrome.runtime.lastError) {
+        list.innerHTML = '<div class="bm-empty">Не удалось загрузить историю. Проверь разрешение истории в расширении.</div>';
         return;
       }
+      const visits = (items || []).filter(item => item.url && /^https?:\\/\\//i.test(item.url));
+      visits.sort((a, b) => (b.lastVisitTime || 0) - (a.lastVisitTime || 0));
+      renderPickerItems(visits, query);
+    });
+  }
 
-      filtered.slice(0, 500).forEach(function(b) {
-        const item = document.createElement('button');
-        item.type = 'button';
-        item.className = 'bm-item';
-        item.title = b.url || '';
+  function renderPickerItems(items, query) {
+    const list = document.getElementById('bookmarksList');
+    if (!list) return;
+    const q = (query || '').toLowerCase().trim();
+    const filtered = q ? items.filter(item =>
+      ((item.title || '').toLowerCase().includes(q)) || ((item.url || '').toLowerCase().includes(q))
+    ) : items;
+    list.innerHTML = '';
+    if (!filtered.length) {
+      list.innerHTML = '<div class="bm-empty">Ничего не найдено</div>';
+      return;
+    }
 
-        const icon = document.createElement('img');
-        icon.className = 'bm-favicon';
-        icon.alt = '';
-        icon.loading = 'lazy';
-        icon.src = chrome.runtime.getURL('/_favicon/?pageUrl=' + encodeURIComponent(b.url) + '&size=32');
-        icon.addEventListener('error', function() {
-          icon.hidden = true;
-          item.classList.add('bm-no-icon');
-        }, { once: true });
+    filtered.slice(0, 500).forEach(function(b) {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'bm-item';
+      item.title = b.url || '';
 
-        const details = document.createElement('span');
-        details.className = 'bm-details';
+      const icon = document.createElement('img');
+      icon.className = 'bm-favicon';
+      icon.alt = '';
+      icon.loading = 'lazy';
+      icon.src = chrome.runtime.getURL('/_favicon/?pageUrl=' + encodeURIComponent(b.url) + '&size=32');
+      icon.addEventListener('error', function() {
+        icon.hidden = true;
+        item.classList.add('bm-no-icon');
+      }, { once: true });
 
-        const title = document.createElement('span');
-        title.className = 'bm-title';
-        title.textContent = b.title || getDomain(b.url) || b.url;
+      const details = document.createElement('span');
+      details.className = 'bm-details';
+      const title = document.createElement('span');
+      title.className = 'bm-title';
+      title.textContent = b.title || getDomain(b.url) || b.url;
+      const url = document.createElement('span');
+      url.className = 'bm-url';
+      url.textContent = b.url || '';
+      details.appendChild(title);
+      details.appendChild(url);
+      item.appendChild(icon);
+      item.appendChild(details);
 
-        const url = document.createElement('span');
-        url.className = 'bm-url';
-        url.textContent = b.url || '';
-
-        details.appendChild(title);
-        details.appendChild(url);
-        item.appendChild(icon);
-        item.appendChild(details);
-
-        item.addEventListener('click', function() {
-          const forTile = bookmarksModal.dataset.forTile;
-          if (forTile) {
-            const t = tiles.find(function(x) { return x.id === forTile; });
-            if (t) {
-              t.title = b.title || getDomain(b.url);
-              t.url = b.url;
-              t.customImage = null;
-              saveTiles().then(renderTiles);
-            }
-          } else {
-            tileTitleInput.value = b.title || getDomain(b.url);
-            tileUrlInput.value = b.url;
-            currentCustomImage = null;
-            previewWrap.hidden = true;
+      item.addEventListener('click', function() {
+        const forTile = bookmarksModal.dataset.forTile;
+        if (forTile) {
+          const t = tiles.find(x => x.id === forTile);
+          if (t) {
+            t.title = b.title || getDomain(b.url);
+            t.url = b.url;
+            t.customImage = null;
+            saveTiles().then(renderTiles);
           }
-          closeBookmarksModal();
-        });
-        list.appendChild(item);
+        } else {
+          tileTitleInput.value = b.title || getDomain(b.url);
+          tileUrlInput.value = b.url;
+          currentCustomImage = null;
+          previewWrap.hidden = true;
+        }
+        closeBookmarksModal();
       });
+      list.appendChild(item);
     });
   }
 
   const bookmarkSearch = document.getElementById('bookmarkSearch');
-  if (bookmarkSearch) bookmarkSearch.addEventListener('input', function(e) { loadBookmarksList(e.target.value); });
+  if (bookmarkSearch) bookmarkSearch.addEventListener('input', function(e) {
+    if (bookmarksModal.dataset.source === 'history') loadHistoryList(e.target.value);
+    else loadBookmarksList(e.target.value);
+  });
 
   // ========== VISUALIZERS ==========
   const canvasL = document.getElementById('vizBg');
