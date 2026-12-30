@@ -615,7 +615,7 @@
   const canvasL = document.getElementById('vizBg');
   let animId = null;
   let audioCtx = null, analyser = null, freqData = null, timeData = null, mediaStream = null;
-  let bassSmooth = 0, midSmooth = 0, trebleSmooth = 0, beatPulse = 0, bassPrevious = 0, audioLevel = 0;
+  let bassSmooth = 0, midSmooth = 0, trebleSmooth = 0, beatPulse = 0, bassPrevious = 0;
   let energyPrevious = 0, lastBeatAt = 0;
   let tesseractAngle = 0;
   const ALLOWED_FRACTALS = ['sierpinski','koch','dragon','fern','tree','spiral','pythagoras','carpet','square_spiral','hilbert','vicsek','gosper','newton','tricorn','clifford','phoenix','dejong','ikeda'];
@@ -731,73 +731,51 @@
 
   function readAudio() {
     if (!analyser || !freqData) {
-      // Без активного захвата не подменяем реальный сигнал псевдомузыкой.
-      bassSmooth *= 0.94;
-      midSmooth *= 0.94;
-      trebleSmooth *= 0.94;
-      audioLevel *= 0.94;
-      beatPulse *= 0.90;
+      const t = performance.now() / 1000;
+      bassSmooth = 0.25 + Math.sin(t * 2.2) * 0.08;
+      midSmooth = 0.2 + Math.sin(t * 3.1 + 1) * 0.06;
+      trebleSmooth = 0.15 + Math.sin(t * 4.5) * 0.05;
+      beatPulse *= 0.92;
       return;
     }
-
     analyser.getByteFrequencyData(freqData);
     analyser.getByteTimeDomainData(timeData);
     const n = freqData.length;
-
-    // Отдельно анализируем низкие частоты: усреднение слишком широкой полосы
-    // раньше разбавляло бас и делало реакцию визуально почти незаметной.
-    function bandAverage(from, to) {
-      let sum = 0;
-      let count = 0;
-      for (let i = from; i < Math.min(to, n); i++) {
-        sum += freqData[i] / 255;
-        count++;
-      }
-      return count ? sum / count : 0;
-    }
-
-    const bass = bandAverage(1, Math.max(3, Math.floor(n * 0.055)));
-    const mid = bandAverage(Math.floor(n * 0.055), Math.floor(n * 0.32));
-    const treble = bandAverage(Math.floor(n * 0.32), n);
-
-    // Компенсируем тихий сигнал, но оставляем запас для громких фрагментов.
-    const bassTarget = Math.min(1, bass * 4.2 * vizParams.sens);
-    const midTarget = Math.min(1, mid * 3.2 * vizParams.sens);
-    const trebleTarget = Math.min(1, treble * 3.8 * vizParams.sens);
-    bassSmooth += (bassTarget - bassSmooth) * (bassTarget > bassSmooth ? 0.48 : 0.16);
-    midSmooth += (midTarget - midSmooth) * (midTarget > midSmooth ? 0.38 : 0.14);
-    trebleSmooth += (trebleTarget - trebleSmooth) * (trebleTarget > trebleSmooth ? 0.42 : 0.17);
-
+    let bass = 0, mid = 0, treble = 0;
+    const b1 = Math.floor(n * 0.08), b2 = Math.floor(n * 0.35);
+    for (let i = 0; i < b1; i++) bass += freqData[i];
+    for (let i = b1; i < b2; i++) mid += freqData[i];
+    for (let i = b2; i < n; i++) treble += freqData[i];
+    bass = (bass / (b1 * 255)) || 0;
+    mid = (mid / ((b2 - b1) * 255)) || 0;
+    treble = (treble / ((n - b2) * 255)) || 0;
+    const s = vizParams.sens;
+    bassSmooth = bassSmooth * 0.7 + Math.min(1, bass * s) * 0.3;
+    midSmooth = midSmooth * 0.7 + Math.min(1, mid * s) * 0.3;
+    trebleSmooth = trebleSmooth * 0.75 + Math.min(1, treble * s) * 0.25;
     let energy = 0;
     for (let i = 0; i < timeData.length; i++) {
-      const sample = (timeData[i] - 128) / 128;
-      energy += sample * sample;
+      const v = (timeData[i] - 128) / 128;
+      energy += v * v;
     }
     energy = Math.sqrt(energy / timeData.length);
-    audioLevel += (Math.min(1, energy * 5.5) - audioLevel) * 0.35;
-
     const bassRise = bass - bassPrevious;
     const energyRise = energy - energyPrevious;
     bassPrevious = bass;
     energyPrevious = energy;
-
     const now = performance.now();
-    // Более чувствительный детектор транзиентов, с защитой от повторного срабатывания.
-    const beatOnset =
-      (energy > 0.018 && energyRise > 0.0018) ||
-      (bass > 0.025 && bassRise > 0.0045);
-    if (beatOnset && now - lastBeatAt > 105) {
-      beatPulse = 1;
+    // Detect a fresh transient rather than retriggering on every frame of a loud sound.
+    const beatOnset = (energy > 0.065 && energyRise > 0.007) || (bass > 0.08 && bassRise > 0.018);
+    if (beatOnset && now - lastBeatAt > 115) {
+      beatPulse = Math.max(beatPulse, 0.72);
       lastBeatAt = now;
     } else {
-      beatPulse *= 0.88;
+      beatPulse *= 0.91;
     }
-
     const dot = document.getElementById('audioStatus');
     if (dot && analyser) {
-      dot.classList.toggle('beat', beatPulse > 0.35);
-      dot.classList.add('on');
-      dot.title = audioLevel > 0.025 ? 'Звук захвачен — сигнал обнаружен' : 'Захват включён, ожидаю звук';
+      if (beatPulse > 0.35) dot.classList.add('beat');
+      else dot.classList.remove('beat');
     }
   }
 
@@ -834,7 +812,7 @@
     const smooth = Math.min(0.08, Math.max(0.008, vizParams.zoomSmooth * 0.8));
     fractalPanX += (fractalTargetX - fractalPanX) * smooth;
     fractalPanY += (fractalTargetY - fractalPanY) * smooth;
-    fractalRot += (0.006 + midSmooth * (0.012 + energy * 0.026 + kick * 0.025) + kick * 0.025) * (0.75 + vizParams.rotSpeed * 0.75);
+    fractalRot += (0.006 + midSmooth * 0.012 + kick * 0.025) * (0.75 + vizParams.rotSpeed * 0.75);
   }
 
   function applyProceduralZoom(ctx, anchorX, anchorY) {
@@ -1758,12 +1736,10 @@
 
   function drawProceduralEffect(ctx, w, h, time, c1, c2) {
     const cx = w * 0.5, cy = h * 0.5;
-    const bass = Math.min(1, bassSmooth);
-    const mid = Math.min(1, midSmooth);
-    const treble = Math.min(1, trebleSmooth);
-    const kick = Math.min(1, beatPulse);
-    const energy = Math.min(1.8, audioLevel * 1.4 + bass * 0.75 + kick * 0.65);
-    const swell = 1 + bass * 0.34 + audioLevel * 0.42 + kick * 0.48;
+    const bass = Math.min(1, bassSmooth * vizParams.sens);
+    const mid = Math.min(1, midSmooth * vizParams.sens);
+    const treble = Math.min(1, trebleSmooth * vizParams.sens);
+    const energy = 0.35 + bass * 0.9 + beatPulse * vizParams.pulse * 0.35;
     const density = Math.max(0.35, vizParams.density);
     const detail = Math.max(24, Math.min(150, Math.round(58 * vizParams.complexity * density)));
 
@@ -1779,36 +1755,36 @@
         ctx.beginPath();
         for (let x = -20; x <= w + 20; x += Math.max(5, w / 220)) {
           const nx = x / w;
-          const wave = Math.sin(nx * 7 + time * (0.22 + layer * 0.025 + energy * 0.16) + layer) * h * (0.035 + mid * 0.055 + energy * 0.045 + kick * 0.055);
-          const fold = Math.sin(nx * 15 - time * 0.42 + layer * 0.7) * h * (0.018 + treble * 0.018);
+          const wave = Math.sin(nx * 7 + time * (0.22 + layer * 0.025) + layer) * h * (0.035 + mid * 0.025);
+          const fold = Math.sin(nx * 15 - time * 0.42 + layer * 0.7) * h * 0.018;
           const y = baseY + wave + fold + Math.sin(nx * 3 + time * 0.18) * h * 0.04;
           if (x < 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         }
         ctx.strokeStyle = layer % 2 ? c1 : c2;
-        ctx.globalAlpha = 0.10 + layer * 0.012 + energy * 0.12 + kick * 0.12;
+        ctx.globalAlpha = 0.10 + layer * 0.012 + bass * 0.035;
         ctx.lineWidth = h * (0.012 + layer * 0.0015);
         ctx.shadowColor = layer % 2 ? c1 : c2;
-        ctx.shadowBlur = 22 + energy * 42 + kick * 30;
+        ctx.shadowBlur = 22 + bass * 24;
         ctx.stroke();
       }
     } else if (effectMode === 'orbitals') {
       // Розетки Лиссажу: гармоники вращаются с разными частотами.
       const count = 7 + Math.round(vizParams.complexity * 5);
       for (let ring = 0; ring < count; ring++) {
-        const phase = time * (0.16 + ring * 0.013 + energy * 0.22) + ring * Math.PI / count;
-        const rx = Math.min(w, h) * (0.12 + ring * 0.035) * (1 + bass * 0.32 + audioLevel * 0.22 + kick * 0.30);
+        const phase = time * (0.16 + ring * 0.013) + ring * Math.PI / count;
+        const rx = Math.min(w, h) * (0.12 + ring * 0.035) * (1 + bass * 0.13);
         const ry = rx * (0.42 + 0.08 * Math.sin(phase));
         ctx.beginPath();
         for (let i = 0; i <= 900; i++) {
           const a = i / 900 * Math.PI * 2;
-          const modulation = 1 + (0.16 + treble * 0.16 + kick * 0.12) * Math.sin(a * (3 + ring % 5) + phase * 2);
+          const modulation = 1 + 0.16 * Math.sin(a * (3 + ring % 5) + phase * 2);
           const x = cx + Math.cos(a * (1 + ring % 3) + phase) * rx * modulation;
           const y = cy + Math.sin(a * (2 + ring % 4) - phase * 1.3) * ry * modulation;
           if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         }
         ctx.closePath();
         ctx.strokeStyle = ring % 2 ? c1 : c2;
-        ctx.globalAlpha = 0.22 + 0.28 * (ring / count) + energy * 0.18 + kick * 0.18;
+        ctx.globalAlpha = 0.22 + 0.28 * (ring / count);
         ctx.lineWidth = Math.max(1, h * 0.0012);
         ctx.shadowColor = ring % 2 ? c1 : c2;
         ctx.shadowBlur = 12 + treble * 18;
@@ -1825,8 +1801,8 @@
             Math.sin(ny * 22 - time * 0.65) +
             Math.sin((nx + ny) * 15 + time * 0.48) +
             Math.sin(Math.hypot(nx, ny) * 28 - time);
-          const radius = step * (0.12 + (v + 4) * 0.095) * (1 + bass * 0.75 + audioLevel * 0.55 + kick * 0.65);
-          ctx.globalAlpha = 0.10 + (v + 4) * 0.035 + energy * 0.10 + kick * 0.12;
+          const radius = step * (0.12 + (v + 4) * 0.095) * (1 + bass * 0.35);
+          ctx.globalAlpha = 0.12 + (v + 4) * 0.045;
           ctx.fillStyle = v > 0 ? c1 : c2;
           ctx.beginPath();
           ctx.arc(x, y, radius, 0, Math.PI * 2);
@@ -1839,7 +1815,7 @@
       const sigma = 10, rho = 28 + mid * 5, beta = 8 / 3;
       const dt = 0.004;
       const points = Math.round(9000 * density * vizParams.complexity);
-      const scale = Math.min(w, h) * 0.014 * (1 + bass * 0.42 + audioLevel * 0.25 + kick * 0.35);
+      const scale = Math.min(w, h) * 0.014 * (1 + bass * 0.12);
       ctx.beginPath();
       for (let i = 0; i < points; i++) {
         const dx = sigma * (y - x);
@@ -1851,10 +1827,10 @@
         if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
       }
       ctx.strokeStyle = c1;
-      ctx.globalAlpha = Math.min(1, 0.55 + energy * 0.28 + kick * 0.22);
+      ctx.globalAlpha = 0.68;
       ctx.lineWidth = Math.max(1, h * 0.0011);
       ctx.shadowColor = c2;
-      ctx.shadowBlur = 15 + energy * 34 + kick * 28;
+      ctx.shadowBlur = 15 + bass * 22;
       ctx.stroke();
     } else if (effectMode === 'interference') {
       // Две вращающиеся системы волн создают узлы и движущиеся лепестки.
@@ -1865,22 +1841,22 @@
         for (let i = 0; i <= 720; i++) {
           const a = i / 720 * Math.PI * 2;
           const r = radius + Math.sin(a * 6 + time * 1.1) * h * 0.012 +
-            Math.sin(a * 11 - time * 0.72 + ring * 0.22) * h * (0.009 + treble * 0.016) +
-            Math.sin(a * 3 + time * 0.4) * (bass * 0.075 + audioLevel * 0.055 + kick * 0.065) * h;
+            Math.sin(a * 11 - time * 0.72 + ring * 0.22) * h * 0.009 +
+            Math.sin(a * 3 + time * 0.4) * bass * h * 0.025;
           const px = cx + Math.cos(a + time * 0.025) * r;
           const py = cy + Math.sin(a + time * 0.025) * r;
           if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
         }
         ctx.closePath();
         ctx.strokeStyle = ring % 2 ? c1 : c2;
-        ctx.globalAlpha = 0.12 + treble * 0.12 + energy * 0.12 + kick * 0.14;
+        ctx.globalAlpha = 0.13 + treble * 0.08;
         ctx.lineWidth = Math.max(1, h * 0.001);
         ctx.stroke();
       }
     } else if (effectMode === 'magnetic') {
       // Линии магнитного диполя вокруг двух полюсов, слегка смещаемых басом.
-      const left = { x: cx - w * (0.13 + bass * 0.055 + kick * 0.045), y: cy + Math.sin(time * 0.35) * h * 0.05 };
-      const right = { x: cx + w * (0.13 + bass * 0.055 + kick * 0.045), y: cy - Math.sin(time * 0.35) * h * 0.05 };
+      const left = { x: cx - w * 0.16, y: cy + Math.sin(time * 0.35) * h * 0.05 };
+      const right = { x: cx + w * 0.16, y: cy - Math.sin(time * 0.35) * h * 0.05 };
       for (let line = 0; line < detail; line++) {
         const angle = line / detail * Math.PI * 2;
         const startX = left.x + Math.cos(angle) * h * 0.055;
@@ -1902,13 +1878,13 @@
           if (px < -20 || px > w + 20 || py < -20 || py > h + 20) break;
         }
         ctx.strokeStyle = line % 2 ? c1 : c2;
-        ctx.globalAlpha = 0.12 + bass * 0.18 + audioLevel * 0.12 + kick * 0.16;
-        ctx.lineWidth = 1 + bass * 1.6 + kick * 1.8;
+        ctx.globalAlpha = 0.16 + bass * 0.13;
+        ctx.lineWidth = 1 + bass * 0.8;
         ctx.stroke();
       }
       [left, right].forEach((pole, index) => {
         ctx.beginPath();
-        ctx.arc(pole.x, pole.y, h * (0.012 + bass * 0.018 + kick * 0.025), 0, Math.PI * 2);
+        ctx.arc(pole.x, pole.y, h * (0.012 + bass * 0.008), 0, Math.PI * 2);
         ctx.fillStyle = index ? c1 : c2;
         ctx.globalAlpha = 0.75;
         ctx.shadowBlur = 28;
