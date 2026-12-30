@@ -840,8 +840,8 @@
       energy += sample * sample;
     }
     energy = Math.sqrt(energy / timeData.length);
-    // Передаём реальную громкость/бас в шейдер рта жидкометаллической головы.
-    window.__gmtMouthLevel = Math.min(1, energy * 3.2 + bassSmooth * 0.72);
+    // Передаём реальную громкость и середину спектра для морф-анимации челюсти 3D-головы.
+    window.__gmtMouthLevel = Math.min(1, Math.pow(Math.min(1, energy * 5.0 + midSmooth * 1.05 + bassSmooth * 0.72), 0.72));
 
     const bassRise = bass - bassPrevious;
     const energyRise = energy - energyPrevious;
