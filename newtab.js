@@ -312,6 +312,8 @@
       const icon = document.createElement('div');
       icon.className = 'tile-icon' + (tile.customImage ? ' has-custom' : '');
       const img = document.createElement('img');
+      // CORS выставляем ДО src: WebGL сможет безопасно читать пиксели favicon.
+      img.crossOrigin = 'anonymous';
       img.src = tile.customImage || getFaviconUrl(tile.url);
       img.alt = tile.title;
       img.loading = 'lazy';
@@ -336,14 +338,11 @@
       title.textContent = tile.title;
       el.appendChild(icon);
       el.appendChild(title);
-      let liquidHeadTimer = null;
+      // Куб появляется сразу при входе курсора, без задержки.
       el.addEventListener('pointerenter', () => {
-        clearTimeout(liquidHeadTimer);
-        liquidHeadTimer = setTimeout(() => {
-          document.dispatchEvent(new CustomEvent('liquid-head-enter', {
-            detail: { icon, image: img }
-          }));
-        }, 2000);
+        document.dispatchEvent(new CustomEvent('liquid-head-enter', {
+          detail: { icon, image: img }
+        }));
       });
       // Курсор задаёт усиленный наклон 3D-плитки и положение блика.
       el.addEventListener('pointermove', (e) => {
@@ -364,7 +363,6 @@
         el.style.setProperty('--tile-tilt-y', '0deg');
         el.style.setProperty('--tile-glow-x', '50%');
         el.style.setProperty('--tile-glow-y', '50%');
-        clearTimeout(liquidHeadTimer);
         document.dispatchEvent(new Event('liquid-head-leave'));
       });
       el.addEventListener('click', (e) => { if (e.button === 0) window.location.href = tile.url; });
