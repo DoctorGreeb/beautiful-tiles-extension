@@ -2416,7 +2416,12 @@
     });
   }
   document.querySelectorAll('#vizSliders [data-param]').forEach(function(input) {
-    const key=input.dataset.param, target=(key==='sens'||key==='zoomSpeed')?Number(input.max):Number(input.min);
+    const key=input.dataset.param;
+    // Пульс бита не должен стартовать с нуля: иначе удары обнаруживаются,
+    // но процедурные формы не получают амплитуду для движения.
+    const target = key === 'sens' || key === 'zoomSpeed'
+      ? Number(input.max)
+      : key === 'pulse' ? 1.0 : Number(input.min);
     vizParams[key]=target; input.value=target;
   });
   localStorage.setItem('gmt_params',JSON.stringify(vizParams));
