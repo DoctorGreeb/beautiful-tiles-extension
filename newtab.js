@@ -1781,7 +1781,7 @@
 
   // Отдельный режим процедурных эффектов. Все формы строятся математически
   // каждый кадр, без заранее подготовленных изображений.
-  const ALLOWED_EFFECTS = ['fractals','aurora','orbitals','plasma','attractor','interference','magnetic','mobius','gyroid','knot','voronoi','coral','hyperflower','klein','supernova','turbulence','quantum','harmonics','icefield'];
+  const ALLOWED_EFFECTS = ['fractals','aurora','orbitals','plasma','attractor','interference','magnetic','mobius','gyroid','knot','voronoi','coral','hyperflower','klein','supernova','turbulence','quantum','harmonics','icefield','schwarz','cellular','menger','quasar','exoplanets','lensing'];
   let effectMode = ALLOWED_EFFECTS.includes(localStorage.getItem('gmt_effect'))
     ? localStorage.getItem('gmt_effect') : 'fractals';
 
@@ -1790,7 +1790,7 @@
     // Новые шесть режимов получают отдельную усиленную шкалу реакции.
     // readAudio уже учитывает чувствительность микрофона/вкладки в bassSmooth,
     // поэтому здесь усиливаем сигнал без повторного умножения на sens.
-    const strongAudio = ['klein','supernova','turbulence','quantum','harmonics','icefield'].includes(effectMode);
+    const strongAudio = ['klein','supernova','turbulence','quantum','harmonics','icefield','schwarz','cellular','menger','quasar','exoplanets','lensing'].includes(effectMode);
     const bass = Math.min(1, bassSmooth * (strongAudio ? 2.8 : vizParams.sens));
     const mid = Math.min(1, midSmooth * (strongAudio ? 2.6 : vizParams.sens));
     const treble = Math.min(1, trebleSmooth * (strongAudio ? 2.8 : vizParams.sens));
@@ -2281,6 +2281,131 @@
       ctx.lineWidth = 1.2 + kick * 0.8;
       ctx.shadowBlur = 0;
       ctx.stroke();
+
+    } else if (effectMode === 'schwarz') {
+      // Поверхность Шварца: сечения периодической минимальной поверхности.
+      const step = Math.max(5, Math.floor(Math.min(w, h) / 145));
+      const scale = Math.min(w, h) * (0.006 + bass * 0.0007);
+      for (let layer = 0; layer < 3; layer++) {
+        const z = time * 0.72 + layer * 2.1 + kick * 1.8;
+        for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) {
+          const X = (x - cx) / scale, Y = (y - cy) / scale;
+          const f = Math.cos(X) + Math.cos(Y) + Math.cos(z) + 0.72 * Math.cos(X) * Math.cos(Y) * Math.cos(z);
+          const ridge = Math.max(0, 1 - Math.abs(f) / (0.2 + mid * 0.15 + kick * 0.25));
+          if (ridge > 0.06) {
+            ctx.globalAlpha = Math.min(0.55, ridge * (0.25 + treble * 0.35 + kick * 0.4));
+            ctx.fillStyle = ((Math.floor(X / 4) + Math.floor(Y / 4) + layer) & 1) ? c1 : c2;
+            ctx.fillRect(x, y, step * (0.6 + ridge), step * (0.6 + ridge));
+          }
+        }
+      }
+    } else if (effectMode === 'cellular') {
+      // Динамическая взвешенная диаграмма Вороного: клетки пульсируют и мигрируют.
+      const cols = Math.max(6, Math.round(8 + density * 5)), rows = Math.max(5, Math.round(6 + density * 4));
+      const sites = [];
+      for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) {
+        const n = gy * cols + gx, a = time * (0.16 + n % 7 * 0.012) + n * 2.399;
+        sites.push({x:(gx+.5)*w/cols+Math.cos(a)*w/cols*(.18+kick*.16),
+          y:(gy+.5)*h/rows+Math.sin(a*1.17)*h/rows*(.18+kick*.16),
+          weight:Math.sin(a*.7)*Math.min(w,h)*(.012+bass*.012+kick*.025)});
+      }
+      const cell = Math.max(5, Math.floor(Math.min(w/cols,h/rows)/3));
+      for (let y=0;y<h;y+=cell) for (let x=0;x<w;x+=cell) {
+        let best=Infinity, second=Infinity, owner=0;
+        for (let n=0;n<sites.length;n++) {
+          const dx=x-sites[n].x, dy=y-sites[n].y, d=dx*dx+dy*dy-sites[n].weight*sites[n].weight;
+          if(d<best){second=best;best=d;owner=n;} else if(d<second) second=d;
+        }
+        const edge=Math.max(0,1-(Math.sqrt(Math.max(0,second))-Math.sqrt(Math.max(0,best)))/(cell*(1.5+kick*1.8)));
+        if(edge>.08){ctx.globalAlpha=Math.min(.78,.16+edge*.34+kick*.24);
+          ctx.fillStyle=(owner+Math.floor((.5+.5*Math.sin(time*2-owner*.31))*3))%2?c1:c2;
+          ctx.fillRect(x,y,cell*(.72+edge*.9),cell*(.72+edge*.9));}
+      }
+      sites.forEach((p,n)=>{const pulse=.5+.5*Math.sin(time*2.2-n*.42+kick*3);
+        ctx.beginPath();ctx.arc(p.x,p.y,1.2+pulse*(2.5+kick*4),0,Math.PI*2);
+        ctx.fillStyle=n%2?c1:c2;ctx.globalAlpha=.35+pulse*.5;ctx.fill();});
+    } else if (effectMode === 'menger') {
+      // Губка Менгера: рекурсивно вырезанные кубические ячейки в трёх вращающихся слоях.
+      const unit=Math.min(w,h)*.72;
+      const cube=(x,y,size,depth,phase)=>{
+        if(depth===0||size<3){
+          const skew=Math.sin(phase)*size*.22;
+          ctx.globalAlpha=.2+(size/unit)*.48+kick*.16;ctx.fillStyle=depth%2?c1:c2;
+          ctx.beginPath();ctx.moveTo(x+skew,y-size*.5);ctx.lineTo(x+size*.5,y-size*.5+skew);
+          ctx.lineTo(x+size*.5-skew,y+size*.5);ctx.lineTo(x-size*.5,y+size*.5-skew);ctx.closePath();ctx.fill();return;
+        }
+        const third=size/3,angle=phase+time*(.12+depth*.025)+kick*.3;
+        for(let gy=-1;gy<=1;gy++)for(let gx=-1;gx<=1;gx++){
+          if(Math.abs(gx)+Math.abs(gy)<=1)continue;
+          const rx=gx*third*Math.cos(angle)-gy*third*Math.sin(angle);
+          const ry=gx*third*Math.sin(angle)+gy*third*Math.cos(angle);
+          cube(x+rx,y+ry,third*1.05,depth-1,phase+gx*.7+gy*.4);
+        }
+      };
+      for(let layer=0;layer<3;layer++){
+        ctx.save();ctx.translate(cx,cy);ctx.rotate(time*(layer%2?-.12:.16)+layer*.7);ctx.translate(-cx,-cy);
+        cube(cx+Math.sin(time*.4+layer)*w*.035,cy+Math.cos(time*.37+layer)*h*.035,
+          unit*(.78+layer*.13)*(1+bass*.08+kick*.14),3,layer*1.3);ctx.restore();
+      }
+    } else if (effectMode === 'quasar') {
+      // Квазар: аккреционный диск, вращающиеся кольца и два релятивистских джета.
+      const spin=time*(.42+bass*.45)+kick*.5, core=Math.min(w,h)*(.035+kick*.018);
+      ctx.save();ctx.translate(cx,cy);ctx.rotate(-.18+Math.sin(time*.2)*.08);
+      for(let layer=0;layer<13;layer++){
+        const r=core*(1.8+layer*.48);ctx.beginPath();
+        ctx.ellipse(0,0,r*(2.4+bass*.35),r*(.32+mid*.08),spin*(.12+layer*.006),0,Math.PI*2);
+        ctx.strokeStyle=layer%2?c1:c2;ctx.globalAlpha=.12+layer*.025+kick*.12;
+        ctx.lineWidth=1+treble*1.2+kick*1.5;ctx.shadowColor=layer%2?c1:c2;ctx.shadowBlur=8+bass*22+kick*24;ctx.stroke();
+      }
+      for(const sign of [-1,1]){
+        ctx.beginPath();for(let i=0;i<=120;i++){const t=i/120,spread=core*(.18+t*(.42+kick*.22));
+          const x=Math.sin(t*18+spin*2)*spread,y=sign*(core*1.3+t*h*(.43+kick*.08));
+          if(!i)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
+        ctx.strokeStyle=sign>0?c1:c2;ctx.globalAlpha=.5+bass*.22;ctx.lineWidth=2+kick*3;ctx.shadowBlur=18+kick*30;ctx.stroke();
+        for(let p=0;p<30;p++){const t=(p/30+time*(.12+bass*.08))%1;
+          ctx.beginPath();ctx.arc(Math.sin(t*18+spin*2)*core*(.18+t*.5),sign*(core*1.3+t*h*.43),1.2+treble*1.8+kick*1.5,0,Math.PI*2);
+          ctx.globalAlpha=.2+(1-t)*.65;ctx.fillStyle=sign>0?c1:c2;ctx.fill();}
+      }
+      ctx.restore();ctx.beginPath();ctx.arc(cx,cy,core*(.72+kick*.35),0,Math.PI*2);
+      ctx.fillStyle=c2;ctx.globalAlpha=.9;ctx.shadowColor=c1;ctx.shadowBlur=35+kick*45;ctx.fill();ctx.shadowBlur=0;
+    } else if (effectMode === 'exoplanets') {
+      // Экзопланетная система: резонансные орбиты, газовые гиганты и кольца.
+      const base=Math.min(w,h),count=7;ctx.save();ctx.translate(cx,cy);ctx.rotate(time*.035);
+      for(let p=0;p<count;p++){
+        const orbit=base*(.105+p*.061),ecc=.72+(p%3)*.11;
+        const angle=time*(.22/(1+p*.32))+p*2.399+kick*(p%2?.12:.2);
+        ctx.beginPath();ctx.ellipse(0,0,orbit,orbit*ecc,p*.21,0,Math.PI*2);
+        ctx.strokeStyle=p%2?c1:c2;ctx.globalAlpha=.12+treble*.08;ctx.lineWidth=1;ctx.stroke();
+        const px=Math.cos(angle)*orbit,py=Math.sin(angle)*orbit*ecc;
+        const radius=base*(.009+(p%3)*.004)*(1+bass*.18+kick*.28);
+        const grad=ctx.createRadialGradient(px-radius*.35,py-radius*.35,0,px,py,radius*2.2);
+        grad.addColorStop(0,'#ffffff');grad.addColorStop(.28,p%2?c1:c2);grad.addColorStop(1,'rgba(0,0,0,0)');
+        ctx.beginPath();ctx.arc(px,py,radius*2.2,0,Math.PI*2);ctx.fillStyle=grad;ctx.globalAlpha=.92;ctx.fill();
+        ctx.beginPath();ctx.arc(px,py,radius,0,Math.PI*2);ctx.fillStyle=p%2?c2:c1;ctx.globalAlpha=.88;ctx.fill();
+        if(p===2||p===5){ctx.save();ctx.translate(px,py);ctx.rotate(.45+Math.sin(time*.4+p)*.12);
+          ctx.beginPath();ctx.ellipse(0,0,radius*2.5,radius*.72,0,0,Math.PI*2);
+          ctx.strokeStyle=c2;ctx.globalAlpha=.68;ctx.lineWidth=Math.max(1,radius*.18);ctx.stroke();ctx.restore();}
+      }
+      ctx.beginPath();ctx.arc(0,0,base*(.018+kick*.006),0,Math.PI*2);ctx.fillStyle='#fff6d5';
+      ctx.globalAlpha=.95;ctx.shadowColor=c2;ctx.shadowBlur=24+bass*28+kick*36;ctx.fill();ctx.restore();
+    } else if (effectMode === 'lensing') {
+      // Гравитационная линза: световые лучи искривляются вокруг чёрной дыры.
+      const radius=Math.min(w,h)*(.085+kick*.012),spin=time*.34+bass*.2,rays=132;
+      ctx.save();ctx.translate(cx,cy);
+      for(let i=0;i<rays;i++){
+        const a=i/rays*Math.PI*2,phase=time*(.2+(i%9)*.015)+i*.71,inner=radius*(1.12+.12*Math.sin(phase));
+        const outer=Math.min(w,h)*(.49+.05*Math.sin(phase*.7));ctx.beginPath();
+        for(let s=0;s<=18;s++){const t=s/18,r=inner+(outer-inner)*t,bend=(1-t)*(.8+.12*Math.sin(phase))+spin*.12;
+          const x=Math.cos(a+bend)*r,y=Math.sin(a+bend)*r*(.68+.12*Math.sin(a*3+phase));
+          if(!s)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
+        ctx.strokeStyle=i%2?c1:c2;ctx.globalAlpha=.12+(i%7)*.018+kick*.12;ctx.lineWidth=.7+treble*.8;ctx.stroke();
+      }
+      for(let ring=0;ring<5;ring++){
+        ctx.beginPath();ctx.ellipse(0,0,radius*(1.22+ring*.22),radius*(.48+ring*.11),spin+ring*.12,0,Math.PI*2);
+        ctx.strokeStyle=ring%2?c1:c2;ctx.globalAlpha=.35+bass*.12+kick*.18;
+        ctx.lineWidth=1.2+ring*.35+kick;ctx.shadowColor=ring%2?c1:c2;ctx.shadowBlur=12+kick*24;ctx.stroke();
+      }
+      ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.fillStyle='#020208';ctx.globalAlpha=1;ctx.shadowBlur=0;ctx.fill();ctx.restore();
     }
     ctx.restore();
   }
