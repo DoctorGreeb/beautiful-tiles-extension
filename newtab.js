@@ -327,7 +327,7 @@
   let bassSmooth = 0, midSmooth = 0, trebleSmooth = 0, beatPulse = 0, bassPrevious = 0;
   let energyPrevious = 0, lastBeatAt = 0;
   let tesseractAngle = 0;
-  const ALLOWED_FRACTALS = ['sierpinski','koch','dragon','fern','tree','spiral','pythagoras','carpet','square_spiral','hilbert','vicsek','gosper'];
+  const ALLOWED_FRACTALS = ['sierpinski','koch','dragon','fern','tree','spiral','pythagoras','carpet','square_spiral','hilbert','vicsek','gosper','newton','tricorn','clifford'];
   let fractalMode = ALLOWED_FRACTALS.includes(localStorage.getItem('gmt_fractal')) ? localStorage.getItem('gmt_fractal') : 'sierpinski';
   // Режим размерности применяется к самому изображению фрактала: 2D, объёмная 3D-экструзия или 4D-срезы.
   let fractalDimension = ['2d', '3d', '4d', '5d', '6d'].includes(localStorage.getItem('gmt_dimension')) ? localStorage.getItem('gmt_dimension') : '2d';
@@ -501,7 +501,7 @@
     const kick = Math.min(1, beatPulse * vizParams.pulse);
     const zoomRate = (0.32 + bass * 0.28 + kick * 0.45) * Math.max(0.1, vizParams.zoomSpeed);
     // Квадратные фракталы получают более широкий диапазон: 1x → 60x → 1x.
-    const zoomLimit = (type === 'pythagoras' || type === 'carpet' || type === 'square_spiral' || type === 'hilbert' || type === 'vicsek' || type === 'gosper') ? 60 : 30;
+    const zoomLimit = (type === 'pythagoras' || type === 'carpet' || type === 'square_spiral' || type === 'hilbert' || type === 'vicsek' || type === 'gosper' || type === 'clifford') ? 60 : 30;
     fractalZoom *= Math.exp(fractalZoomDirection * zoomRate * dt);
     if (fractalZoom >= zoomLimit) { fractalZoom = zoomLimit; fractalZoomDirection = -1; }
     else if (fractalZoom <= 1) { fractalZoom = 1; fractalZoomDirection = 1; }
@@ -739,6 +739,175 @@
       ctx.lineTo(projected[j][0], projected[j][1]);
     }
     ctx.stroke(); ctx.globalAlpha = 1;
+  }
+
+
+  // Фрактал Ньютона для z³ - 1.
+  // Каждый пиксель показывает, к какому из трёх комплексных корней
+  // сходится метод Ньютона и сколько итераций ему для этого понадобилось.
+  function drawNewtonFractal(ctx, w, h, time) {
+    const cw = Math.max(180, Math.min(520, (w * 0.42) | 0));
+    const ch = Math.max(140, Math.min(390, (h * 0.42) | 0));
+    if (!fractalOffscreen || fractalOffscreen.width !== cw || fractalOffscreen.height !== ch) {
+      fractalOffscreen = document.createElement('canvas');
+      fractalOffscreen.width = cw;
+      fractalOffscreen.height = ch;
+      fractalOffCtx = fractalOffscreen.getContext('2d', { alpha: true });
+    }
+    const image = fractalOffCtx.createImageData(cw, ch);
+    const data = image.data;
+    const maxIter = Math.floor(18 + vizParams.complexity * 14 + bassSmooth * 8);
+    const angle = time * 0.075 + fractalRot * 0.12;
+    const ca = Math.cos(angle), sa = Math.sin(angle);
+    const zoom = Math.pow(fractalZoom, 0.16);
+    const span = 2.8 / zoom;
+    const aspect = cw / ch;
+    const roots = [[1,0],[-0.5,0.8660254],[-0.5,-0.8660254]];
+    for (let py = 0; py < ch; py++) {
+      for (let px = 0; px < cw; px++) {
+        const u = ((px / cw) * 2 - 1) * span * aspect;
+        const v = (1 - (py / ch) * 2) * span;
+        let x = (u * ca - v * sa) + Math.sin(time * 0.19) * 0.08;
+        let y = u * sa + v * ca + Math.cos(time * 0.17) * 0.06;
+        let iter = 0;
+        for (; iter < maxIter; iter++) {
+          const x2 = x * x, y2 = y * y;
+          const denom = 3 * (x2 + y2) * (x2 + y2);
+          if (denom < 1e-12) break;
+          // z - (z³ - 1)/(3z²), вычисленный без комплексной библиотеки.
+          const fRe = x * (x2 - 3 * y2) - 1;
+          const fIm = y * (3 * x2 - y2);
+          const dRe = 3 * (x2 - y2), dIm = 6 * x * y;
+          x -= (fRe * dRe + fIm * dIm) / denom;
+          y -= (fIm * dRe - fRe * dIm) / denom;
+          if (x * x + y * y > 1e6) break;
+          if (Math.min((x-1)*(x-1)+y*y, (x+0.5)*(x+0.5)+(y-0.8660254)*(y-0.8660254), (x+0.5)*(x+0.5)+(y+0.8660254)*(y+0.8660254)) < 0.000025) break;
+        }
+        let root = 0, nearest = Infinity;
+        for (let r = 0; r < 3; r++) {
+          const dx = x - roots[r][0], dy = y - roots[r][1];
+          const dist = dx * dx + dy * dy;
+          if (dist < nearest) { nearest = dist; root = r; }
+        }
+        const i = (py * cw + px) * 4;
+        const glow = Math.max(0, 1 - iter / maxIter);
+        const band = 0.72 + 0.28 * Math.sin(iter * 0.72 - time * 2.1 + root * 2.1);
+        const palettes = [[70,205,255],[255,95,190],[170,255,105]];
+        const p = palettes[root];
+        data[i] = Math.min(255, p[0] * (0.28 + glow * 0.9) * band);
+        data[i+1] = Math.min(255, p[1] * (0.28 + glow * 0.9) * band);
+        data[i+2] = Math.min(255, p[2] * (0.28 + glow * 0.9) * band);
+        data[i+3] = 235;
+      }
+    }
+    fractalOffCtx.putImageData(image, 0, 0);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (0.82 + beatPulse * 0.18) * vizParams.brightness);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(fractalOffscreen, 0, 0, w, h);
+    ctx.restore();
+  }
+
+  // Трикорн (Mandelbar): антиголоморфный аналог множества Мандельброта.
+  // В каждом шаге используется сопряжение z перед возведением в квадрат.
+  function drawTricorn(ctx, w, h, time) {
+    const cw = Math.max(180, Math.min(520, (w * 0.42) | 0));
+    const ch = Math.max(140, Math.min(390, (h * 0.42) | 0));
+    if (!fractalOffscreen || fractalOffscreen.width !== cw || fractalOffscreen.height !== ch) {
+      fractalOffscreen = document.createElement('canvas');
+      fractalOffscreen.width = cw;
+      fractalOffscreen.height = ch;
+      fractalOffCtx = fractalOffscreen.getContext('2d', { alpha: true });
+    }
+    const image = fractalOffCtx.createImageData(cw, ch);
+    const data = image.data;
+    const maxIter = Math.floor(34 + vizParams.complexity * 24 + bassSmooth * 12);
+    const zoom = Math.pow(fractalZoom, 0.18);
+    const span = 2.25 / zoom;
+    const aspect = cw / ch;
+    const angle = fractalRot * 0.16 + time * 0.035;
+    const ca = Math.cos(angle), sa = Math.sin(angle);
+    for (let py = 0; py < ch; py++) {
+      for (let px = 0; px < cw; px++) {
+        const u = ((px / cw) - 0.5) * 2 * span * aspect;
+        const v = ((py / ch) - 0.5) * 2 * span;
+        const cx = u * ca - v * sa - 0.25 + Math.sin(time * 0.12) * 0.08;
+        const cy = u * sa + v * ca + Math.cos(time * 0.1) * 0.06;
+        let x = 0, y = 0, iter = 0, mag2 = 0;
+        while (iter < maxIter && (mag2 = x*x + y*y) < 256) {
+          const nx = x*x - y*y + cx;
+          y = -2*x*y + cy;
+          x = nx;
+          iter++;
+        }
+        const i = (py * cw + px) * 4;
+        if (iter === maxIter) {
+          data[i] = 5; data[i+1] = 7; data[i+2] = 18; data[i+3] = 255;
+        } else {
+          const smooth = iter + 1 - Math.log2(Math.max(1, Math.log2(Math.sqrt(mag2))));
+          const wave = 0.5 + 0.5 * Math.sin(smooth * 0.34 - time * 2.4 + beatPulse * 3);
+          data[i] = Math.min(255, 28 + wave * 85 + smooth * 3.2);
+          data[i+1] = Math.min(255, 42 + wave * 105 + midSmooth * 70);
+          data[i+2] = Math.min(255, 105 + wave * 145 + trebleSmooth * 55);
+          data[i+3] = 255;
+        }
+      }
+    }
+    fractalOffCtx.putImageData(image, 0, 0);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (0.88 + beatPulse * 0.12) * vizParams.brightness);
+    ctx.drawImage(fractalOffscreen, 0, 0, w, h);
+    ctx.restore();
+  }
+
+  // Аттрактор Клиффорда — хаотическая динамическая система на плоскости.
+  // Небольшие изменения коэффициентов перестраивают весь рисунок,
+  // а музыкальные импульсы мягко модулируют его параметры.
+  function drawCliffordAttractor(ctx, w, h, time, c1, c2) {
+    const beat = Math.min(1, bassSmooth * vizParams.sens + beatPulse * vizParams.pulse);
+    const a = -1.4 + Math.sin(time * 0.17) * 0.12 + beat * 0.035;
+    const b = 1.6 + Math.cos(time * 0.13) * 0.10;
+    const c = 1.0 + Math.sin(time * 0.11 + 1.7) * 0.12;
+    const d = 0.7 + Math.cos(time * 0.19 + 0.5) * 0.10;
+    const count = Math.floor(18000 * vizParams.density);
+    const points = [];
+    let x = 0.13, y = 0.17;
+    for (let i = 0; i < count; i++) {
+      const nx = Math.sin(a * y) + c * Math.cos(a * x);
+      const ny = Math.sin(b * x) + d * Math.cos(b * y);
+      x = nx; y = ny;
+      if (i > 30) points.push([x, y, i]);
+    }
+    const scale = Math.min(w, h) * (0.205 + beat * 0.012);
+    const angle = fractalRot * 0.65 + time * 0.035;
+    const ca = Math.cos(angle), sa = Math.sin(angle);
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.5);
+    ctx.rotate(angle);
+    const zoom = Math.pow(fractalZoom, 0.12);
+    ctx.scale(zoom, zoom);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineWidth = Math.max(0.7, Math.min(w,h) * 0.0012);
+    ctx.beginPath();
+    for (let i = 0; i < points.length; i++) {
+      const px = points[i][0] * scale, py = points[i][1] * scale;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = c1;
+    ctx.globalAlpha = 0.18 + beat * 0.16;
+    ctx.stroke();
+    // Отдельные световые точки выявляют плотные орбиты аттрактора.
+    const stride = 7;
+    for (let i = 0; i < points.length; i += stride) {
+      const p = points[i];
+      const px = p[0] * scale, py = p[1] * scale;
+      ctx.fillStyle = (i / stride | 0) % 2 ? c1 : c2;
+      ctx.globalAlpha = 0.12 + 0.22 * (0.5 + 0.5 * Math.sin(time * 2 + i * 0.003)) + beat * 0.12;
+      ctx.fillRect(px, py, 1.3 + beat * 1.2, 1.3 + beat * 1.2);
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
   }
 
   // Три новых квадратных фрактала. Каждый кадр строится заново,
@@ -1223,7 +1392,10 @@
     ctx.scale(beatScale, beatScale);
     ctx.translate(-w * 0.5, -h * 0.5);
 
-    if (fractalMode === 'mandelbrot') drawMandelbrotFamily(ctx, w, h, 'mandelbrot', time);
+    if (fractalMode === 'newton') drawNewtonFractal(ctx, w, h, time);
+    else if (fractalMode === 'tricorn') drawTricorn(ctx, w, h, time);
+    else if (fractalMode === 'clifford') drawCliffordAttractor(ctx, w, h, time, c1, c2);
+    else if (fractalMode === 'mandelbrot') drawMandelbrotFamily(ctx, w, h, 'mandelbrot', time);
     else if (fractalMode === 'julia') drawMandelbrotFamily(ctx, w, h, 'julia', time);
     else if (fractalMode === 'burning') drawMandelbrotFamily(ctx, w, h, 'burning', time);
     else if (fractalMode === 'sierpinski') drawSierpinski(ctx, w, h, c1, c2);
