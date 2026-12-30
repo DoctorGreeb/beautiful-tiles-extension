@@ -1781,7 +1781,7 @@
 
   // Отдельный режим процедурных эффектов. Все формы строятся математически
   // каждый кадр, без заранее подготовленных изображений.
-  const ALLOWED_EFFECTS = ['fractals','aurora','orbitals','plasma','attractor','interference','magnetic','mobius','gyroid','knot','voronoi','coral','hyperflower','klein','supernova','turbulence','quantum','harmonics','icefield','schwarz','cellular','menger','quasar','exoplanets','lensing','penrose','topography','superformula','pulsar','nebula','wormhole'];
+  const ALLOWED_EFFECTS = ['fractals','aurora','orbitals','plasma','attractor','interference','magnetic','mobius','gyroid','knot','voronoi','coral','hyperflower','klein','supernova','turbulence','quantum','harmonics','icefield','schwarz','cellular','menger','quasar','exoplanets','lensing','penrose','topography','pulsar','nebula','wormhole','quasiworld','hyperbolic','substitution','cellularLife','projection5d'];
   let effectMode = ALLOWED_EFFECTS.includes(localStorage.getItem('gmt_effect'))
     ? localStorage.getItem('gmt_effect') : 'fractals';
 
@@ -1790,7 +1790,7 @@
     // Новые шесть режимов получают отдельную усиленную шкалу реакции.
     // readAudio уже учитывает чувствительность микрофона/вкладки в bassSmooth,
     // поэтому здесь усиливаем сигнал без повторного умножения на sens.
-    const strongAudio = ['klein','supernova','turbulence','quantum','harmonics','icefield','schwarz','cellular','menger','quasar','exoplanets','lensing','penrose','topography','superformula','pulsar','nebula','wormhole'].includes(effectMode);
+    const strongAudio = ['klein','supernova','turbulence','quantum','harmonics','icefield','schwarz','cellular','menger','quasar','exoplanets','lensing','penrose','topography','pulsar','nebula','wormhole','quasiworld','hyperbolic','substitution','cellularLife','projection5d'].includes(effectMode);
     const bass = Math.min(1, bassSmooth * (strongAudio ? 2.8 : vizParams.sens));
     const mid = Math.min(1, midSmooth * (strongAudio ? 2.6 : vizParams.sens));
     const treble = Math.min(1, trebleSmooth * (strongAudio ? 2.8 : vizParams.sens));
@@ -2418,6 +2418,93 @@
       ctx.beginPath();for(let k=0;k<5;k++){const a=k*Math.PI/5+time*.035,r=Math.min(w,h)*(.12+.025*Math.sin(time*.7+k+kick));
         ctx.moveTo(cx-Math.cos(a)*r,cy-Math.sin(a)*r);ctx.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r);}
       ctx.strokeStyle=c2;ctx.globalAlpha=.5+kick*.25;ctx.lineWidth=1+treble;ctx.stroke();
+    } else if (effectMode === 'quasiworld') {
+      // Восьмикратная квазипериодическая структура: сумма волн по восьми
+      // иррационально-связанным направлениям даёт узор без повторяющейся ячейки.
+      const base=Math.min(w,h),step=Math.max(3,Math.floor(base/230)),scale=base*(.012+bass*.0015),phase=time*.19+kick*.55;
+      const dirs=8,threshold=.34+mid*.12+kick*.2;
+      for(let y=0;y<h;y+=step){for(let x=0;x<w;x+=step){
+        const X=(x-cx)/scale,Y=(y-cy)/scale;let field=0,detailField=0;
+        for(let k=0;k<dirs;k++){const a=k*Math.PI/dirs+Math.sin(time*.07+k)*.012;
+          const q=X*Math.cos(a)+Y*Math.sin(a);field+=Math.cos(q+phase*(k%2?1:-1));
+          detailField+=Math.cos(q*1.618-phase*.63+k*.17);}
+        const ridge=Math.abs(field),edge=Math.abs(detailField);
+        if(ridge<threshold||edge<.16+treble*.08){ctx.globalAlpha=.2+Math.max(0,1-ridge/threshold)*.48+kick*.12;
+          ctx.fillStyle=(Math.round(detailField*2)&1)?c1:c2;ctx.fillRect(x,y,step*(.7+Math.max(0,1-ridge/threshold)*.45),step*(.7+Math.max(0,1-edge)*.35));}
+      }}
+      ctx.globalAlpha=.34+kick*.2;ctx.lineWidth=1+treble*.5;ctx.strokeStyle=c2;
+      for(let k=0;k<8;k++){const a=k*Math.PI/8+time*.018,r=base*(.13+.018*Math.sin(time*.5+k));
+        ctx.beginPath();ctx.moveTo(cx-Math.cos(a)*r,cy-Math.sin(a)*r);ctx.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r);ctx.stroke();}
+    } else if (effectMode === 'hyperbolic') {
+      // Геодезические Пуанкаре: дуги окружностей, ортогональных границе диска.
+      const base=Math.min(w,h),R=base*.47*(1+kick*.025),spin=time*.035+bass*.025;
+      ctx.save();ctx.translate(cx,cy);
+      ctx.beginPath();ctx.arc(0,0,R,0,Math.PI*2);ctx.strokeStyle=c2;ctx.globalAlpha=.55;ctx.lineWidth=1.4;ctx.stroke();
+      const families=18;
+      for(let i=0;i<families;i++){const a=spin+i*Math.PI/families,delta=.13+(i%6)*.095;
+        for(let sign of [-1,1]){const mid=a+sign*delta,half=delta*.88,center=R/Math.cos(half),rad=R*Math.tan(half);
+          const ox=Math.cos(mid)*center,oy=Math.sin(mid)*center;
+          const start=mid-Math.PI/2-half,end=mid-Math.PI/2+half;
+          ctx.beginPath();ctx.arc(ox,oy,Math.abs(rad),start,end,false);
+          ctx.strokeStyle=(i+ (sign>0?1:0))%2?c1:c2;ctx.globalAlpha=.16+(i%5)*.045+treble*.1+kick*.08;
+          ctx.lineWidth=.8+(i%4)*.35;ctx.stroke();}
+      }
+      for(let ring=1;ring<=7;ring++){const rr=R*(1-Math.pow(.72,ring))*(1+bass*.025);
+        ctx.beginPath();ctx.arc(0,0,rr,0,Math.PI*2);ctx.strokeStyle=ring%2?c1:c2;ctx.globalAlpha=.09+ring*.018+kick*.07;ctx.lineWidth=.8;ctx.stroke();}
+      ctx.restore();
+    } else if (effectMode === 'substitution') {
+      // Самоподобная замена золотых треугольников: два потомка на каждом шаге.
+      const base=Math.min(w,h),depth=7,phi=(1+Math.sqrt(5))*.5,rot=time*.045+bass*.035;
+      const root=base*.43,drawTriangle=(a,b,c,level,kind)=>{
+        if(level===0){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineTo(c.x,c.y);ctx.closePath();
+          ctx.strokeStyle=kind?c1:c2;ctx.globalAlpha=.22+treble*.1+kick*.12;ctx.lineWidth=.65+kick*.35;ctx.stroke();return;}
+        const ab={x:a.x+(b.x-a.x)/phi,y:a.y+(b.y-a.y)/phi};
+        if(kind===0){drawTriangle(c,ab,b,level-1,1);drawTriangle(ab,c,a,level-1,0);}
+        else {drawTriangle(ab,a,c,level-1,0);drawTriangle(b,ab,c,level-1,1);}
+      };
+      for(let sector=0;sector<10;sector++){const a=rot+sector*Math.PI/5,b=a+Math.PI/5;
+        const p0={x:cx,y:cy},p1={x:cx+Math.cos(a)*root,y:cy+Math.sin(a)*root},p2={x:cx+Math.cos(b)*root,y:cy+Math.sin(b)*root};
+        drawTriangle(p0,p1,p2,depth,sector%2);}
+      ctx.beginPath();ctx.arc(cx,cy,base*(.018+kick*.008),0,Math.PI*2);ctx.fillStyle=c2;ctx.globalAlpha=.8;ctx.fill();
+    } else if (effectMode === 'cellularLife') {
+      // HighLife B36/S23: клеточная жизнь с дополнительным правилом рождения.
+      const base=Math.min(w,h),cell=Math.max(5,Math.floor(base/105)),cols=Math.ceil(w/cell),rows=Math.ceil(h/cell);
+      if(!window.__gmtLife||window.__gmtLife.cols!==cols||window.__gmtLife.rows!==rows){
+        const grid=new Uint8Array(cols*rows);for(let i=0;i<grid.length;i++)grid[i]=Math.random()<.27?1:0;
+        window.__gmtLife={cols,rows,grid,last:time};
+      }
+      const life=window.__gmtLife,steps=Math.min(3,Math.floor((time-life.last)/.13));
+      for(let stepIndex=0;stepIndex<steps;stepIndex++){const next=new Uint8Array(life.grid.length);
+        for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){let n=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+          if(!dx&&!dy)continue;const nx=(x+dx+cols)%cols,ny=(y+dy+rows)%rows;n+=life.grid[ny*cols+nx];}
+          const alive=life.grid[y*cols+x];next[y*cols+x]=alive?(n===2||n===3?1:0):((n===3||n===6)?1:0);}
+        life.grid=next;life.last+=.13;}
+      const gap=Math.max(1,cell*.12);
+      for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){if(!life.grid[y*cols+x])continue;
+        const wave=.5+.5*Math.sin(time*2.1+x*.19-y*.13),size=cell*(.72+wave*.18+kick*.18);
+        ctx.globalAlpha=.42+wave*.28+mid*.12+kick*.2;ctx.fillStyle=((x+y)&1)?c1:c2;
+        ctx.fillRect(x*cell+gap,y*cell+gap,size-gap*2,size-gap*2);}
+      ctx.globalAlpha=.16+kick*.12;ctx.strokeStyle=c2;ctx.lineWidth=1;
+      for(let x=0;x<=cols;x+=4){ctx.beginPath();ctx.moveTo(x*cell,0);ctx.lineTo(x*cell,h);ctx.stroke();}
+    } else if (effectMode === 'projection5d') {
+      // 5D гиперкуб: 32 вершины, 80 рёбер, вращение сразу в нескольких плоскостях.
+      const base=Math.min(w,h),scale=base*.31*(1+bass*.045+kick*.1),angles=[
+        time*.31, time*.23+kick*.12, time*.19, time*.27+bass*.1, time*.14, time*.21
+      ];
+      const vertices=[];
+      for(let mask=0;mask<32;mask++){let v=[];for(let d=0;d<5;d++)v.push((mask>>d&1)?1:-1);
+        const planes=[[0,1],[0,2],[1,3],[2,4],[3,4],[1,4]];
+        for(let p=0;p<planes.length;p++){const [i,j]=planes[p],a=angles[p],co=Math.cos(a),si=Math.sin(a),u=v[i],q=v[j];v[i]=u*co-q*si;v[j]=u*si+q*co;}
+        const depth=3.25-v[2]*.23-v[3]*.18-v[4]*.16,fac=scale/depth;
+        vertices.push({x:cx+v[0]*fac,y:cy+v[1]*fac,z:(v[2]+v[3]+v[4])/3});}
+      ctx.lineCap='round';ctx.lineJoin='round';
+      for(let i=0;i<32;i++)for(let d=0;d<5;d++){const j=i^(1<<d);if(j<=i)continue;
+        const a=vertices[i],b=vertices[j];ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+        ctx.strokeStyle=d%2?c1:c2;ctx.globalAlpha=.18+(1-(a.z+b.z+6)/12)*.35+treble*.12+kick*.16;
+        ctx.lineWidth=.8+Math.max(0,1-(a.z+b.z+6)/12)*1.5+kick*.7;ctx.stroke();}
+      for(let i=0;i<vertices.length;i++){const p=vertices[i],r=1.2+treble*1.5+kick*1.8;
+        ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fillStyle=i%2?c1:c2;ctx.globalAlpha=.5+kick*.25;ctx.fill();}
+      ctx.beginPath();ctx.arc(cx,cy,base*(.012+kick*.006),0,Math.PI*2);ctx.fillStyle='#fff';ctx.globalAlpha=.8;ctx.shadowColor=c2;ctx.shadowBlur=18+kick*25;ctx.fill();
     } else if (effectMode === 'topography') {
       const step=Math.max(5,Math.floor(Math.min(w,h)/155)),spacing=Math.max(7,Math.floor(Math.min(w,h)/38)),phase=time*.32,base=Math.min(w,h);
       const field=(x,y)=>{const X=(x-cx)/base,Y=(y-cy)/base;return Math.sin(X*18+phase)*Math.cos(Y*15-phase*.7)
@@ -2427,14 +2514,6 @@
         ctx.strokeStyle=(Math.floor(y/spacing)%2)?c1:c2;ctx.globalAlpha=.25+mid*.18+kick*.22;ctx.lineWidth=.8+treble*.7;ctx.stroke();}
       ctx.beginPath();for(let ring=0;ring<9;ring++){const r=base*(.06+ring*.055)*(1+bass*.07+kick*.12);ctx.ellipse(cx,cy,r*1.18,r*.72,time*.08+ring*.12,0,Math.PI*2);}
       ctx.strokeStyle=c2;ctx.globalAlpha=.22+kick*.24;ctx.lineWidth=1+treble*.6;ctx.stroke();
-    } else if (effectMode === 'superformula') {
-      const layers=7,points=420,base=Math.min(w,h);
-      for(let layer=0;layer<layers;layer++){const m=3+layer*1.17+Math.sin(time*.24+layer)*.7,n1=.25+Math.abs(Math.sin(time*.18+layer*.7))*.9;
-        const n2=1.1+Math.abs(Math.cos(time*.21+layer))*.8,n3=1.1+Math.abs(Math.sin(time*.16+layer*1.4))*.8,scale=base*(.12+layer*.035)*(1+bass*.08+kick*.12);
-        ctx.beginPath();for(let i=0;i<=points;i++){const a=i/points*Math.PI*2+time*(layer%2 ? .08 : -.06);
-          const t1=Math.pow(Math.abs(Math.cos(m*a/4)),n2),t2=Math.pow(Math.abs(Math.sin(m*a/4)),n3),r=Math.pow(t1+t2,-1/n1);
-          const x=cx+Math.cos(a)*scale*r*.48,y=cy+Math.sin(a)*scale*r*.48;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
-        ctx.closePath();ctx.strokeStyle=layer%2?c1:c2;ctx.globalAlpha=.2+layer*.045+treble*.08+kick*.1;ctx.lineWidth=1+layer*.22+kick*.45;ctx.stroke();}
     } else if (effectMode === 'pulsar') {
       const base=Math.min(w,h),spin=time*(1.4+bass*1.2)+kick*.7;ctx.save();ctx.translate(cx,cy);
       for(let beam=0;beam<2;beam++){const a=spin+beam*Math.PI,spread=.035+kick*.035+mid*.012,path=new Path2D();
