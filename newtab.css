@@ -235,8 +235,9 @@ body {
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  /* Opacity is controlled by the cursor-proximity effect below. */
+  from { transform: translateY(10px); }
+  to { transform: translateY(0); }
 }
 
 .tile-icon {
