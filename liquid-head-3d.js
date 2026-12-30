@@ -64,14 +64,10 @@ function disposeCube() {
   if (cube && scene) {
     scene.remove(cube);
     cube.traverse(object => {
-      if (object.isMesh) {
-        object.geometry.dispose();
-        if (Array.isArray(object.material)) {
-          object.material.forEach(material => material.dispose());
-        } else {
-          object.material.dispose();
-        }
-      }
+      if (!object.isMesh) return;
+      object.geometry.dispose();
+      if (Array.isArray(object.material)) object.material.forEach(material => material.dispose());
+      else object.material.dispose();
     });
   }
   cube = null;
@@ -85,37 +81,26 @@ function disposeCube() {
   }
 }
 
-async function loadTileBitmap(image, imageUrl) {
-  // Загружаем исходник как Blob из контекста расширения. Для favicon Google
-  // host_permissions позволяют получить пиксели без CORS-ограничения <img>.
-  const source = imageUrl || image.currentSrc || image.src;
-  const response = await fetch(source, { credentials: 'omit', cache: 'force-cache' });
-  if (!response.ok) throw new Error('Не удалось загрузить изображение плитки: HTTP ' + response.status);
-  const blob = await response.blob();
-  if (!blob.type.startsWith('image/')) throw new Error('Источник плитки не является изображением');
-  return createImageBitmap(blob);
-}
-
-function createCube(bitmap) {
+function createCube() {
   disposeCube();
-  if (!bitmap || !bitmap.width || !bitmap.height) {
-    throw new Error('Не удалось получить пиксели изображения плитки');
-  }
 
-  activeBitmap = bitmap;
-  activeTexture = new THREE.Texture(bitmap);
+  // Куб создаётся немедленно, не ожидая сеть или декодирование favicon.
+  const placeholder = document.createElement('canvas');
+  placeholder.width = 64;
+  placeholder.height = 64;
+  const ctx = placeholder.getContext('2d');
+  const gradient = ctx.createLinearGradient(0, 0, 64, 64);
+  gradient.addColorStop(0, '#9b7bff');
+  gradient.addColorStop(1, '#36c5f0');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 64, 64);
+
+  activeTexture = new THREE.CanvasTexture(placeholder);
   activeTexture.colorSpace = THREE.SRGBColorSpace;
-  activeTexture.flipY = true;
-  activeTexture.wrapS = THREE.ClampToEdgeWrapping;
-  activeTexture.wrapT = THREE.ClampToEdgeWrapping;
   activeTexture.minFilter = THREE.LinearMipmapLinearFilter;
   activeTexture.magFilter = THREE.LinearFilter;
   activeTexture.generateMipmaps = true;
-  activeTexture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  activeTexture.needsUpdate = true;
 
-  // BoxGeometry имеет отдельные UV-координаты для каждой стороны:
-  // вся картинка плитки целиком повторяется на каждой из 6 граней.
   const geometry = new THREE.BoxGeometry(1.08, 1.08, 1.08);
   const materials = Array.from({ length: 6 }, () => new THREE.MeshBasicMaterial({
     map: activeTexture,
@@ -124,14 +109,19 @@ function createCube(bitmap) {
   }));
 
   cube = new THREE.Group();
-  const mesh = new THREE.Mesh(geometry, materials);
-  mesh.castShadow = false;
-  mesh.receiveShadow = false;
-  cube.add(mesh);
-
+  cube.add(new THREE.Mesh(geometry, materials));
   cube.scale.setScalar(0.08);
   cube.position.y = -0.08;
   scene.add(cube);
+}
+
+async function loadTileBitmap(image, imageUrl) {
+  const source = imageUrl || image.currentSrc || image.src;
+  const response = await fetch(source, { credentials: 'omit', cache: 'force-cache' });
+  if (!response.ok) throw new Error('HTTP ' + response.status + ' при загрузке картинки плитки');
+  const blob = await response.blob();
+  if (!blob.type.startsWith('image/')) throw new Error('Сервер вернул не изображение');
+  return createImageBitmap(blob);
 }
 
 async function showHead(detail) {
@@ -146,43 +136,39 @@ async function showHead(detail) {
 
   try {
     ensureRenderer();
-    if (!icon.isConnected || activeIcon !== icon) return;
-
-    // Lazy-loaded favicons may not be ready on the exact pointerenter frame.
-    // Wait for the real image pixels instead of creating an untextured cube.
-    if (!image.complete || !image.naturalWidth) {
-      await image.decode();
-    }
     if (!icon.isConnected || activeIcon !== icon || myGeneration !== generation) return;
-    if (!image.naturalWidth) throw new Error('Не удалось получить пиксели изображения плитки');
 
-    const bitmap = await loadTileBitmap(image, imageUrl);
-    if (!icon.isConnected || activeIcon !== icon || myGeneration !== generation) {
-      bitmap.close?.();
-      return;
-    }
-    createCube(bitmap);
-    if (!icon.isConnected || activeIcon !== icon || myGeneration !== generation) {
-      disposeCube();
-      return;
-    }
-
+    // Сначала показываем сам куб. Загрузка текстуры теперь не может
+    // заблокировать появление анимации.
+    createCube();
     if (resizeObserver) resizeObserver.disconnect();
     resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(icon);
-
     if (canvas.parentElement !== icon) icon.appendChild(canvas);
     resize();
     canvas.style.opacity = '0';
     requestAnimationFrame(() => {
       if (activeIcon === icon && canvas) canvas.style.opacity = '1';
     });
-
     startTime = performance.now();
     lastFrame = 0;
     startLoop();
+
+    // Текстуру подгружаем отдельно и применяем к уже работающему кубу.
+    try {
+      const bitmap = await loadTileBitmap(image, imageUrl);
+      if (!icon.isConnected || activeIcon !== icon || myGeneration !== generation) {
+        bitmap.close?.();
+        return;
+      }
+      activeBitmap = bitmap;
+      activeTexture.image = bitmap;
+      activeTexture.needsUpdate = true;
+    } catch (textureError) {
+      console.error('[Greeb] Tile texture could not be loaded; cube remains visible:', textureError);
+    }
   } catch (error) {
-    console.error('[Greeb] 3D tile cube failed:', error);
+    console.error('[Greeb] 3D tile cube could not start:', error);
     canvas?.remove();
     activeIcon = null;
   }
