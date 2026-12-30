@@ -116,59 +116,39 @@ function createCube() {
 }
 
 async function loadTileBitmap(image, imageUrl) {
-  // Дожидаемся реального изображения: pointerenter может сработать раньше
-  // окончания lazy-loading у картинки плитки.
+  // Используем уже загруженный элемент <img>, а не повторный fetch().
+  // Для favicon он теперь получает изображение через встроенный API Chrome
+  // (extension://.../_favicon/), поэтому не зависит от CORS стороннего сайта.
   if (!image.complete || !image.naturalWidth) {
-    try { await image.decode(); } catch (_) {}
+    await new Promise((resolve, reject) => {
+      const onLoad = () => { cleanup(); resolve(); };
+      const onError = () => { cleanup(); reject(new Error('Tile image failed to load: ' + (image.currentSrc || image.src || imageUrl))); };
+      const cleanup = () => {
+        image.removeEventListener('load', onLoad);
+        image.removeEventListener('error', onError);
+      };
+      image.addEventListener('load', onLoad, { once: true });
+      image.addEventListener('error', onError, { once: true });
+      // Закрываем гонку: картинка могла загрузиться между проверкой и подпиской.
+      if (image.complete) {
+        cleanup();
+        if (image.naturalWidth) resolve();
+        else reject(new Error('Tile image has no decoded pixels: ' + (image.currentSrc || image.src || imageUrl)));
+      }
+    });
   }
 
-  const source = image.currentSrc || imageUrl || image.src;
-  const candidates = [source];
-
-  // Google иногда не отдаёт favicon конкретного домена. Пробуем независимый
-  // источник, а затем стандартный /favicon.ico самого сайта.
-  if (source && !source.startsWith('data:')) {
-    try {
-      const parsed = new URL(source);
-      const domain = parsed.searchParams.get('domain') || parsed.searchParams.get('url');
-      if (domain) {
-        const cleanDomain = new URL(domain.includes('://') ? domain : 'https://' + domain).hostname;
-        candidates.push('https://icons.duckduckgo.com/ip3/' + cleanDomain + '.ico');
-        candidates.push('https://' + cleanDomain + '/favicon.ico');
-      } else {
-        candidates.push(new URL('/favicon.ico', source).href);
-      }
-    } catch (_) {}
+  if (!image.naturalWidth || !image.naturalHeight) {
+    throw new Error('Tile image has no usable dimensions: ' + (image.currentSrc || image.src || imageUrl));
   }
 
-  let lastError = null;
-  for (const candidate of [...new Set(candidates.filter(Boolean))]) {
-    try {
-      console.info('[Greeb] Trying tile texture:', candidate);
-      const response = await fetch(candidate, {
-        credentials: 'omit',
-        cache: 'force-cache',
-        redirect: 'follow'
-      });
-      if (!response.ok) throw new Error('HTTP ' + response.status + ': ' + response.url);
-      const blob = await response.blob();
-      if (!blob.type.startsWith('image/')) {
-        throw new Error('Not an image (' + (blob.type || 'unknown') + '): ' + response.url);
-      }
-      const bitmap = await createImageBitmap(blob);
-      if (!bitmap.width || !bitmap.height) {
-        bitmap.close?.();
-        throw new Error('Empty image: ' + response.url);
-      }
-      console.info('[Greeb] Tile texture loaded:', bitmap.width + 'x' + bitmap.height, response.url);
-      return bitmap;
-    } catch (error) {
-      lastError = error;
-      console.warn('[Greeb] Texture source failed:', candidate, error);
-    }
+  const bitmap = await createImageBitmap(image);
+  if (!bitmap.width || !bitmap.height) {
+    bitmap.close?.();
+    throw new Error('Decoded tile image is empty');
   }
-
-  throw lastError || new Error('No usable tile image source');
+  console.info('[Greeb] Tile texture decoded from tile image:', bitmap.width + 'x' + bitmap.height, image.currentSrc || image.src || imageUrl);
+  return bitmap;
 }
 
 async function showHead(detail) {
