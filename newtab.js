@@ -56,7 +56,7 @@
 
   function loadTheme() {
     chrome.storage.local.get([THEME_KEY], result => {
-      const theme = result[THEME_KEY] || 'dark';
+      const theme = result[THEME_KEY] || 'shift';
       document.documentElement.setAttribute('data-theme', theme);
       document.querySelectorAll('.theme-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.theme === theme);
@@ -330,7 +330,7 @@
   const ALLOWED_FRACTALS = ['sierpinski','koch','dragon','fern','tree','spiral','pythagoras','carpet','square_spiral','hilbert','vicsek','gosper'];
   let fractalMode = ALLOWED_FRACTALS.includes(localStorage.getItem('gmt_fractal')) ? localStorage.getItem('gmt_fractal') : 'sierpinski';
   // Режим размерности применяется к самому изображению фрактала: 2D, объёмная 3D-экструзия или 4D-срезы.
-  let fractalDimension = ['2d', '3d', '4d'].includes(localStorage.getItem('gmt_dimension')) ? localStorage.getItem('gmt_dimension') : '2d';
+  let fractalDimension = ['2d', '3d', '4d', '5d', '6d'].includes(localStorage.getItem('gmt_dimension')) ? localStorage.getItem('gmt_dimension') : '2d';
   let dimensionCanvas = null, dimensionCtx = null;
   let shapeMode = localStorage.getItem('gmt_shape') || 'tesseract';
   let shiftHue = 0;
@@ -993,7 +993,59 @@
     const pulse = 1 + beat * 0.025;
     ctx.save();
     ctx.translate(cx, cy);
-    if (fractalDimension === '3d') {
+    if (fractalDimension === '5d' || fractalDimension === '6d') {
+      // 5D: куб с шестью живыми текстурированными гранями. 6D: та же
+      // геометрия дополнительно вращается в плоскостях с осью W.
+      const angle = time * 0.42 + fractalRot * 0.2;
+      const size = Math.min(w, h) * (0.28 + beat * 0.018);
+      const vertices = [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];
+      const faces = [[0,1,2,3],[4,7,6,5],[0,4,5,1],[3,2,6,7],[0,3,7,4],[1,5,6,2]];
+      const projected = vertices.map(function(v) {
+        let x=v[0], y=v[1], z=v[2];
+        let ww = fractalDimension === '6d' ? (v[0]*v[1]*v[2]) : 0;
+        if (fractalDimension === '6d') {
+          const rw = ww*Math.cos(angle*0.73)-x*Math.sin(angle*0.73); x = x*Math.cos(angle*0.73)+ww*Math.sin(angle*0.73); ww=rw;
+          const rw2 = ww*Math.cos(angle*0.51)-y*Math.sin(angle*0.51); y = y*Math.cos(angle*0.51)+ww*Math.sin(angle*0.51); ww=rw2;
+          const rw3 = ww*Math.cos(angle*0.37)-z*Math.sin(angle*0.37); z = z*Math.cos(angle*0.37)+ww*Math.sin(angle*0.37); ww=rw3;
+        }
+        const ry=y*Math.cos(angle*0.8)-z*Math.sin(angle*0.8); z=y*Math.sin(angle*0.8)+z*Math.cos(angle*0.8); y=ry;
+        const rx=x*Math.cos(angle)-z*Math.sin(angle); z=x*Math.sin(angle)+z*Math.cos(angle); x=rx;
+        const persp=2.8/(3.8-z-ww*0.42);
+        return [x*size*persp,y*size*persp,z,persp];
+      });
+      const ordered=faces.map(function(face,index){
+        const pts=face.map(i=>projected[i]);
+        return {pts:pts,index:index,depth:pts.reduce((a,p)=>a+p[2],0)/4};
+      }).sort((a,b)=>a.depth-b.depth);
+      ordered.forEach(function(face){
+        const pts=face.pts;
+        const xs=pts.map(p=>p[0]), ys=pts.map(p=>p[1]);
+        const left=Math.min(...xs), top=Math.min(...ys), right=Math.max(...xs), bottom=Math.max(...ys);
+        ctx.save();
+        ctx.translate(cx,cy);
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0],pts[0][1]);
+        for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i][0],pts[i][1]);
+        ctx.closePath();
+        ctx.clip();
+        ctx.globalAlpha=0.76+beat*0.18;
+        ctx.drawImage(source,left,top,Math.max(1,right-left),Math.max(1,bottom-top));
+        ctx.restore();
+        ctx.save();
+        ctx.translate(cx,cy);
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0],pts[0][1]);
+        for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i][0],pts[i][1]);
+        ctx.closePath();
+        ctx.strokeStyle=face.index%2?c2:c1;
+        ctx.lineWidth=Math.max(1.5,Math.min(w,h)*0.0025);
+        ctx.globalAlpha=0.72+beat*0.22;
+        ctx.shadowColor=face.index%2?c2:c1;
+        ctx.shadowBlur=14+beat*18;
+        ctx.stroke();
+        ctx.restore();
+      });
+    } else if (fractalDimension === '3d') {
       const angle = time * 0.34 + fractalRot * 0.18;
       const depth = 12;
       // Тёмные боковые грани создают ощущение толщины, а передняя плоскость наклоняется.
@@ -1371,7 +1423,7 @@
   // Переключатель размерности расположен прямо в заголовке «Фракталы».
   const dimensionSwitch = document.getElementById('fractalDimensionSwitch');
   function setFractalDimension(mode) {
-    if (!['2d', '3d', '4d'].includes(mode)) return;
+    if (!['2d', '3d', '4d', '5d', '6d'].includes(mode)) return;
     fractalDimension = mode;
     localStorage.setItem('gmt_dimension', mode);
     if (dimensionSwitch) {
