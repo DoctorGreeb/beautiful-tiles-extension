@@ -19,11 +19,8 @@
   const previewWrap = document.getElementById('previewWrap');
   const spotifyDock = document.getElementById('spotifyDock');
   const spotifyEmbed = document.getElementById('spotifyEmbed');
-  const spotifyTrackLink = document.getElementById('spotifyTrackLink');
   let spotifyController = null;
   let pendingSpotifyUrl = 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M';
-  let spotifyMetadataRequest = 0;
-  let currentSpotifyTrackUri = '';
   const spotifyLink = document.getElementById('spotifyLink');
 
   function generateId() {
@@ -1726,39 +1723,6 @@
     }
     return true;
   }
-  async function showSpotifyTrack(uri) {
-    const match = (uri || '').match(/^spotify:track:([a-zA-Z0-9]+)$/);
-    if (!match || !spotifyTrackLink || currentSpotifyTrackUri === uri) return;
-    currentSpotifyTrackUri = uri;
-    const requestId = ++spotifyMetadataRequest;
-    const trackUrl = 'https://open.spotify.com/track/' + match[1];
-    spotifyTrackLink.textContent = 'Загружаю информацию о треке…';
-    spotifyTrackLink.href = trackUrl;
-    try {
-      const [embedResponse, pageResponse] = await Promise.all([
-        fetch('https://open.spotify.com/oembed?url=' + encodeURIComponent(trackUrl)),
-        fetch(trackUrl)
-      ]);
-      if (!embedResponse.ok) throw new Error('Spotify oEmbed ' + embedResponse.status);
-      const data = await embedResponse.json();
-      let artist = '';
-      if (pageResponse.ok) {
-        const page = new DOMParser().parseFromString(await pageResponse.text(), 'text/html');
-        const description = page.querySelector('meta[property="og:description"], meta[name="description"]')?.content || '';
-        const pageTitle = page.title || '';
-        const artistMatch = pageTitle.match(/\bby\s+(.+?)\s*\|\s*Spotify/i)
-          || description.match(/\bby\s+(.+?)\s+on\s+Spotify/i)
-          || description.match(/\bby\s+(.+?)(?:\.|$)/i);
-        if (artistMatch) artist = artistMatch[1].trim();
-      }
-      if (requestId !== spotifyMetadataRequest) return;
-      const title = data.title || 'Трек Spotify';
-      spotifyTrackLink.textContent = artist ? title + ' — ' + artist : title + ' · открыть в Spotify';
-      spotifyTrackLink.title = artist ? title + ' — ' + artist : title;
-    } catch (error) {
-      if (requestId === spotifyMetadataRequest) spotifyTrackLink.textContent = 'Открыть текущий трек в Spotify';
-    }
-  }
   window.onSpotifyIframeApiReady = function(IFrameAPI) {
     if (!spotifyEmbed) return;
     // Remove the plain iframe fallback before the API creates its managed player.
@@ -1768,10 +1732,6 @@
       width: '100%', height: '352'
     }, function(controller) {
       spotifyController = controller;
-      controller.addListener('playback_started', event => showSpotifyTrack(event.data && event.data.playingURI));
-      controller.addListener('playback_update', event => {
-        if (event.data && event.data.playingURI) showSpotifyTrack(event.data.playingURI);
-      });
       const uri = toSpotifyUri(pendingSpotifyUrl);
       if (uri) controller.loadUri(uri);
     });
