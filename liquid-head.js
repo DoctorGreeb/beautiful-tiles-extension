@@ -32,7 +32,7 @@ metal+=vec3(.18,.34,.5)*pow(1.-max(dot(n,v),0.),3.)*.9;
 float eye=min(ell(p-vec3(-.255,.16,.405),vec3(.105,.058,.045)),ell(p-vec3(.255,.16,.405),vec3(.105,.058,.045)));
 metal=mix(metal,vec3(.008,.012,.02),1.-smoothstep(-.012,.025,eye));
 float halo=exp(-max(d,0.)*18.)*.2;
-color=vec4(metal+vec3(.3,.52,.7)*halo,smoothstep(0.,.22,morph)*smoothstep(.12,0.,abs(d)));
+color=vec4(metal+vec3(.3,.52,.7)*halo,smoothstep(0.,.22,morph)*(1.0-smoothstep(0.0,.12,abs(d))));
 }`;
 let canvas,gl,program,loc={},active=null,raf=0,m=0,target=0,lx=0,ly=0,tx=0,ty=0;
 function init(){if(canvas)return !!gl;canvas=document.createElement('canvas');canvas.className='liquid-head-canvas';canvas.setAttribute('aria-hidden','true');gl=canvas.getContext('webgl2',{alpha:true,antialias:true});if(!gl)return false;
