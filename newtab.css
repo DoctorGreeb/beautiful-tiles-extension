@@ -1506,3 +1506,20 @@ html[data-theme] #themeFlyout .theme-btn:hover {
 .tile:not(.tile-add) .liquid-head-canvas {
   pointer-events: none;
 }
+
+
+/* Добавление плиток и виджетов */
+.add-tabs{display:flex;gap:6px;padding:4px;margin:0 0 18px;border:1px solid var(--border);border-radius:12px;background:var(--bg)}
+.add-tab{flex:1;padding:10px 14px;border:0;border-radius:9px;background:transparent;color:var(--text-muted);font:600 .9rem system-ui,sans-serif;cursor:pointer;transition:background .18s,color .18s}
+.add-tab.active{background:var(--tile-hover);color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.widget-picker-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.widget-choice{display:flex;min-height:120px;flex-direction:column;align-items:flex-start;gap:7px;padding:15px;border:1px solid var(--border);border-radius:14px;background:var(--bg);color:var(--text);text-align:left;cursor:pointer;transition:border-color .18s,transform .18s,background .18s}
+.widget-choice:hover{border-color:var(--accent);background:var(--tile-hover);transform:translateY(-2px)}
+.widget-choice-icon{font-size:1.6rem}.widget-choice strong{font-size:.92rem}.widget-choice small{color:var(--text-muted);font-size:.75rem;line-height:1.35}
+.widget-tile .tile-icon{display:flex;flex-direction:column;justify-content:center;gap:5px;padding:9px;background:linear-gradient(145deg,#202b3b,#111827);border-color:rgba(148,163,184,.24);color:#f8fafc}
+.widget-tile .tile-title{color:var(--text-muted)}
+.widget-main{font-size:1.65rem;font-weight:700;line-height:1.05;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.widget-sub{font-size:.68rem;color:#cbd5e1;text-align:center;line-height:1.25;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.widget-weather-icon{font-size:1.35rem;line-height:1}.widget-tile.loading .widget-main{font-size:.9rem;letter-spacing:0}
+.widget-tile.weather-error .widget-sub{white-space:normal}
+@media(max-width:480px){.widget-picker-grid{grid-template-columns:1fr}.widget-choice{min-height:90px}}
