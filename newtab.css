@@ -663,7 +663,7 @@ body {
 
 
 /* Fullscreen visualizer background */
-.viz-bg {
+.fog-bg {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -671,12 +671,22 @@ body {
   z-index: 0;
   pointer-events: none;
   display: block;
-  background: #050508;
+}
+
+.viz-bg {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  display: block;
+  background: transparent;
 }
 
 .layout {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   background: transparent !important;
 }
 
@@ -1579,6 +1589,7 @@ body.tiles-reordering .tile:not(.is-dragging){transition:transform .22s cubic-be
   padding: 2px 4px 5px 0;
 }
 .effect-heading .flyout-title { padding: 6px 10px 4px; }
+.effect-toggles { display: flex; align-items: center; gap: 5px; }
 .auto-effects-toggle {
   flex: 0 0 auto;
   padding: 5px 9px;
