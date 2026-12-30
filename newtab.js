@@ -2,6 +2,12 @@
   const STORAGE_KEY = 'beautiful_tiles';
   const THEME_KEY = 'beautiful_tiles_theme';
   const WIDGETS_KEY = 'greeb_widgets';
+  const DASHBOARD_ORDER_KEY = 'greeb_dashboard_order';
+  let dashboardOrder = [];
+  let activeDraggedTile = null;
+  let dragHoldTimer = null;
+  let dragStartPoint = null;
+  let suppressTileClickUntil = 0;
 
   let tiles = [];
   let widgets = [];
@@ -194,6 +200,7 @@
         exportedAt: new Date().toISOString(),
         tiles: tiles,
         widgets: widgets,
+        dashboardOrder: dashboardOrder,
         theme: localData.beautiful_tiles_theme || 'shift',
         spotifyEmbed: localData.spotify_embed || null,
         localPreferences: localPreferences
@@ -244,6 +251,7 @@
           ') данными из файла (' + importedTiles.length + '). Продолжить?')) return;
 
       tiles = importedTiles;
+      dashboardOrder = Array.isArray(parsed.dashboardOrder) ? parsed.dashboardOrder.filter(id => typeof id === 'string') : [];
       widgets = Array.isArray(parsed.widgets) ? parsed.widgets.filter(widget =>
         widget && typeof widget.id === 'string' && ['weather','clock','calendar'].includes(widget.type)
       ).map(widget => ({ id: widget.id, type: widget.type, location: typeof widget.location === 'string' ? widget.location.slice(0,100) : '' })) : [];
@@ -261,6 +269,7 @@
       await new Promise(resolve => chrome.storage.local.set({
         beautiful_tiles: tiles,
         [WIDGETS_KEY]: widgets,
+        [DASHBOARD_ORDER_KEY]: dashboardOrder,
         ...localData
       }, resolve));
 
@@ -356,7 +365,7 @@
       });
       // Курсор задаёт усиленный наклон 3D-плитки и положение блика.
       el.addEventListener('pointermove', (e) => {
-        if (e.pointerType === 'touch') return;
+        if (activeDraggedTile || e.pointerType === 'touch') return;
         const rect = el.getBoundingClientRect();
         const nx = (e.clientX - rect.left) / rect.width;
         const ny = (e.clientY - rect.top) / rect.height;
@@ -375,11 +384,16 @@
         el.style.setProperty('--tile-glow-y', '50%');
         document.dispatchEvent(new Event('liquid-head-leave'));
       });
-      el.addEventListener('click', (e) => { if (e.button === 0) window.location.href = tile.url; });
+      enableTileReordering(el);
+      el.addEventListener('click', (e) => {
+        if (Date.now() < suppressTileClickUntil) { e.preventDefault(); e.stopPropagation(); return; }
+        if (e.button === 0) window.location.href = tile.url;
+      });
       el.addEventListener('contextmenu', (e) => { e.preventDefault(); showContextMenu(e.clientX, e.clientY, tile.id); });
       container.appendChild(el);
     });
     widgets.forEach(widget => renderWidgetTile(widget));
+    applyDashboardOrder();
     if (widgets.length) widgetClockTimer = setInterval(updateLiveWidgets, 1000);
     if (widgets.some(widget => widget.type === 'weather')) {
       widgetWeatherTimer = setInterval(() => {
@@ -580,7 +594,9 @@
       event.preventDefault();
       showContextMenu(event.clientX, event.clientY, null, widget.id);
     });
+    enableTileReordering(el);
     el.addEventListener('click', () => {
+      if (Date.now() < suppressTileClickUntil) return;
       if (widget.type === 'weather' && !widget.location) {
         const city = prompt('Город для погоды:', '');
         if (city && city.trim()) {
@@ -594,6 +610,107 @@
     updateWidgetTile(el, widget);
     if (widget.type === 'weather') refreshWeatherTile(el, widget);
   }
+
+  function applyDashboardOrder() {
+    if (!container) return;
+    const items = Array.from(container.children).filter(el => !el.classList.contains('tile-add'));
+    const orderIndex = new Map(dashboardOrder.map((id, index) => [id, index]));
+    items.sort((a, b) => {
+      const aId = a.dataset.id || a.dataset.widgetId;
+      const bId = b.dataset.id || b.dataset.widgetId;
+      return (orderIndex.has(aId) ? orderIndex.get(aId) : Number.MAX_SAFE_INTEGER) -
+        (orderIndex.has(bId) ? orderIndex.get(bId) : Number.MAX_SAFE_INTEGER);
+    });
+    items.forEach(el => container.appendChild(el));
+  }
+
+  function persistDashboardOrder() {
+    dashboardOrder = Array.from(container.children)
+      .filter(el => !el.classList.contains('tile-add'))
+      .map(el => el.dataset.id || el.dataset.widgetId)
+      .filter(Boolean);
+    chrome.storage.local.set({ [DASHBOARD_ORDER_KEY]: dashboardOrder });
+  }
+
+  function animateDashboardReflow(beforeRects) {
+    Array.from(container.children).forEach(el => {
+      const previous = beforeRects.get(el);
+      if (!previous || el === activeDraggedTile) return;
+      const current = el.getBoundingClientRect();
+      const dx = previous.left - current.left;
+      const dy = previous.top - current.top;
+      if (!dx && !dy) return;
+      el.animate([
+        { transform: 'translate(' + dx + 'px, ' + dy + 'px) scale(.96)' },
+        { transform: 'translate(0, 0) scale(1)' }
+      ], { duration: 360, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    });
+  }
+
+  function enableTileReordering(el) {
+    el.addEventListener('pointerdown', event => {
+      if (event.pointerType !== 'mouse' || event.button !== 0 || event.target.closest('button,a,input')) return;
+      dragStartPoint = { x: event.clientX, y: event.clientY };
+      clearTimeout(dragHoldTimer);
+      dragHoldTimer = setTimeout(() => {
+        if (!dragStartPoint || !el.isConnected) return;
+        activeDraggedTile = el;
+        activeDraggedTile.classList.add('is-dragging');
+        activeDraggedTile.style.setProperty('--drag-x', '0px');
+        activeDraggedTile.style.setProperty('--drag-y', '0px');
+        document.body.classList.add('tiles-reordering');
+        document.dispatchEvent(new Event('liquid-head-leave'));
+      }, 520);
+    });
+
+    el.addEventListener('pointermove', event => {
+      if (!dragStartPoint || activeDraggedTile) return;
+      if (Math.hypot(event.clientX - dragStartPoint.x, event.clientY - dragStartPoint.y) > 9) {
+        clearTimeout(dragHoldTimer);
+        dragStartPoint = null;
+      }
+    });
+  }
+
+  document.addEventListener('pointermove', event => {
+    if (!activeDraggedTile) return;
+    event.preventDefault();
+    const rect = activeDraggedTile.getBoundingClientRect();
+    activeDraggedTile.style.setProperty('--drag-x', (event.clientX - (rect.left + rect.width / 2)) + 'px');
+    activeDraggedTile.style.setProperty('--drag-y', (event.clientY - (rect.top + rect.height / 2)) + 'px');
+    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('.tile:not(.tile-add)');
+    if (!target || target === activeDraggedTile || target.parentElement !== container) return;
+    const targetRect = target.getBoundingClientRect();
+    const after = event.clientY > targetRect.top + targetRect.height / 2 ||
+      (Math.abs(event.clientY - (targetRect.top + targetRect.height / 2)) < targetRect.height * .25 && event.clientX > targetRect.left + targetRect.width / 2);
+    const beforeRects = new Map(Array.from(container.children).map(item => [item, item.getBoundingClientRect()]));
+    if (after) {
+      if (target.nextElementSibling !== activeDraggedTile) container.insertBefore(activeDraggedTile, target.nextElementSibling);
+    } else if (target !== activeDraggedTile.nextElementSibling) {
+      container.insertBefore(activeDraggedTile, target);
+    }
+    animateDashboardReflow(beforeRects);
+  }, { passive: false });
+
+  function finishTileReordering() {
+    clearTimeout(dragHoldTimer);
+    dragStartPoint = null;
+    if (!activeDraggedTile) return;
+    const dragged = activeDraggedTile;
+    activeDraggedTile = null;
+    dragged.classList.remove('is-dragging');
+    dragged.style.removeProperty('--drag-x');
+    dragged.style.removeProperty('--drag-y');
+    document.body.classList.remove('tiles-reordering');
+    suppressTileClickUntil = Date.now() + 550;
+    persistDashboardOrder();
+    dragged.animate([
+      { transform: 'translateY(-8px) scale(1.04) rotate(1deg)' },
+      { transform: 'translateY(0) scale(1) rotate(0)' }
+    ], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+  document.addEventListener('pointerup', finishTileReordering);
+  document.addEventListener('pointercancel', finishTileReordering);
 
   function updateWidgetTile(el, widget) {
     const main = el.querySelector('.widget-main');
@@ -3304,8 +3421,9 @@
   async function init() {
     loadTheme();
     await loadTiles();
-    const storedWidgets = await new Promise(resolve => chrome.storage.local.get([WIDGETS_KEY], result => resolve(result[WIDGETS_KEY] || [])));
-    widgets = Array.isArray(storedWidgets) ? storedWidgets.filter(widget => widget && widget.id && ['weather','clock','calendar'].includes(widget.type)) : [];
+    const storedDashboard = await new Promise(resolve => chrome.storage.local.get([WIDGETS_KEY, DASHBOARD_ORDER_KEY], result => resolve(result)));
+    dashboardOrder = Array.isArray(storedDashboard[DASHBOARD_ORDER_KEY]) ? storedDashboard[DASHBOARD_ORDER_KEY] : [];
+    widgets = Array.isArray(storedDashboard[WIDGETS_KEY]) ? storedDashboard[WIDGETS_KEY].filter(widget => widget && widget.id && ['weather','clock','calendar'].includes(widget.type)) : [];
     renderTiles();
     startVisualizers();
   }
