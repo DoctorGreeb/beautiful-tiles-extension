@@ -1787,16 +1787,32 @@
 
   function drawProceduralEffect(ctx, w, h, time, c1, c2) {
     const cx = w * 0.5, cy = h * 0.5;
-    const bass = Math.min(1, bassSmooth * vizParams.sens);
-    const mid = Math.min(1, midSmooth * vizParams.sens);
-    const treble = Math.min(1, trebleSmooth * vizParams.sens);
-    const kick = Math.min(1, beatPulse * Math.max(0, vizParams.pulse));
+    // Новые шесть режимов получают отдельную усиленную шкалу реакции.
+    // readAudio уже учитывает чувствительность микрофона/вкладки в bassSmooth,
+    // поэтому здесь усиливаем сигнал без повторного умножения на sens.
+    const strongAudio = ['klein','supernova','turbulence','quantum','harmonics','icefield'].includes(effectMode);
+    const bass = Math.min(1, bassSmooth * (strongAudio ? 2.8 : vizParams.sens));
+    const mid = Math.min(1, midSmooth * (strongAudio ? 2.6 : vizParams.sens));
+    const treble = Math.min(1, trebleSmooth * (strongAudio ? 2.8 : vizParams.sens));
+    const kick = Math.min(1, beatPulse * Math.max(0, vizParams.pulse) * (strongAudio ? 1.8 : 1));
     const rebound = Math.sin(time * 17) * kick;
     const energy = 0.35 + bass * 0.9 + kick * 0.35;
     const density = Math.max(0.35, vizParams.density);
     const detail = Math.max(24, Math.min(150, Math.round(58 * vizParams.complexity * density)));
 
     ctx.save();
+    // Общая музыкальная деформация: весь узор дышит басом и резко раскрывается на ударе.
+    // Масштаб и поворот выполняются вокруг центра, не обрезая композицию намеренно.
+    if (strongAudio) {
+      const beat = kick * kick * (3 - 2 * kick);
+      const pulseScaleX = 1 + bass * 0.14 + beat * 0.24 + mid * 0.045;
+      const pulseScaleY = 1 + bass * 0.11 + beat * 0.19 + treble * 0.055;
+      const pulseTurn = Math.sin(time * 2.8) * bass * 0.018 + Math.sin(time * 7.5) * beat * 0.035;
+      ctx.translate(cx, cy);
+      ctx.rotate(pulseTurn);
+      ctx.scale(pulseScaleX, pulseScaleY);
+      ctx.translate(-cx, -cy);
+    }
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
