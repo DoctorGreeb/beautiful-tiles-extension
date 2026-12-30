@@ -116,17 +116,59 @@ function createCube() {
 }
 
 async function loadTileBitmap(image, imageUrl) {
-  const source = imageUrl || image.currentSrc || image.src;
-  console.info('[Greeb] Loading tile texture:', source);
-  const response = await fetch(source, { credentials: 'omit', cache: 'no-cache', redirect: 'follow' });
-  if (!response.ok) throw new Error('HTTP ' + response.status + ' при загрузке картинки плитки: ' + response.url);
-  const blob = await response.blob();
-  if (!blob.type.startsWith('image/')) {
-    throw new Error('Сервер вернул не изображение (' + (blob.type || 'unknown') + '): ' + response.url);
+  // Дожидаемся реального изображения: pointerenter может сработать раньше
+  // окончания lazy-loading у картинки плитки.
+  if (!image.complete || !image.naturalWidth) {
+    try { await image.decode(); } catch (_) {}
   }
-  const bitmap = await createImageBitmap(blob);
-  console.info('[Greeb] Tile texture loaded:', bitmap.width + 'x' + bitmap.height, response.url);
-  return bitmap;
+
+  const source = image.currentSrc || imageUrl || image.src;
+  const candidates = [source];
+
+  // Google иногда не отдаёт favicon конкретного домена. Пробуем независимый
+  // источник, а затем стандартный /favicon.ico самого сайта.
+  if (source && !source.startsWith('data:')) {
+    try {
+      const parsed = new URL(source);
+      const domain = parsed.searchParams.get('domain') || parsed.searchParams.get('url');
+      if (domain) {
+        const cleanDomain = new URL(domain.includes('://') ? domain : 'https://' + domain).hostname;
+        candidates.push('https://icons.duckduckgo.com/ip3/' + cleanDomain + '.ico');
+        candidates.push('https://' + cleanDomain + '/favicon.ico');
+      } else {
+        candidates.push(new URL('/favicon.ico', source).href);
+      }
+    } catch (_) {}
+  }
+
+  let lastError = null;
+  for (const candidate of [...new Set(candidates.filter(Boolean))]) {
+    try {
+      console.info('[Greeb] Trying tile texture:', candidate);
+      const response = await fetch(candidate, {
+        credentials: 'omit',
+        cache: 'force-cache',
+        redirect: 'follow'
+      });
+      if (!response.ok) throw new Error('HTTP ' + response.status + ': ' + response.url);
+      const blob = await response.blob();
+      if (!blob.type.startsWith('image/')) {
+        throw new Error('Not an image (' + (blob.type || 'unknown') + '): ' + response.url);
+      }
+      const bitmap = await createImageBitmap(blob);
+      if (!bitmap.width || !bitmap.height) {
+        bitmap.close?.();
+        throw new Error('Empty image: ' + response.url);
+      }
+      console.info('[Greeb] Tile texture loaded:', bitmap.width + 'x' + bitmap.height, response.url);
+      return bitmap;
+    } catch (error) {
+      lastError = error;
+      console.warn('[Greeb] Texture source failed:', candidate, error);
+    }
+  }
+
+  throw lastError || new Error('No usable tile image source');
 }
 
 async function showHead(detail) {
@@ -167,9 +209,21 @@ async function showHead(detail) {
         return;
       }
       activeBitmap = bitmap;
-      // Передаём декодированное изображение напрямую в Three.js.
-      // Это надёжнее промежуточного canvas-конвертера.
+
+      // Обрезаем только лишние поля по длинной стороне через UV,
+      // не перерисовывая bitmap в canvas. Квадратная область заполняет грань.
+      const aspect = bitmap.width / bitmap.height;
       activeTexture.image = bitmap;
+      if (aspect > 1) {
+        activeTexture.repeat.set(1 / aspect, 1);
+        activeTexture.offset.set((1 - 1 / aspect) / 2, 0);
+      } else if (aspect < 1) {
+        activeTexture.repeat.set(1, aspect);
+        activeTexture.offset.set(0, (1 - aspect) / 2);
+      } else {
+        activeTexture.repeat.set(1, 1);
+        activeTexture.offset.set(0, 0);
+      }
       activeTexture.needsUpdate = true;
     } catch (textureError) {
       console.error('[Greeb] Tile texture could not be loaded; cube remains visible:', textureError);
