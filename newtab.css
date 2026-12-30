@@ -1624,31 +1624,77 @@ body.tiles-reordering .tile:not(.is-dragging){transition:transform .22s cubic-be
   .tiles-container .tile:not(.is-dragging) { transition: none; }
 }
 
-/* v1.9.29: keep the visualizer backdrop truly black behind transparent canvases. */
+/* v1.9.30: theme-aware canvas backdrop and a wider, single-row effect header. */
 html,
 body {
-  background: #000000 !important;
+  background: var(--bg) !important;
 }
 
-/* Keep the effect controls grouped directly under their heading. */
+#vizFlyout {
+  width: 310px;
+  min-width: 310px;
+  max-width: calc(100vw - 24px);
+}
+
 .effect-heading {
-  flex-direction: column;
-  align-items: flex-start;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
   justify-content: flex-start;
-  gap: 2px;
+  gap: 8px;
+  width: 100%;
   padding: 2px 4px 7px 0;
 }
+
 .effect-heading .flyout-title {
-  padding: 4px 8px 2px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 6px 6px 4px;
 }
+
 .effect-toggles {
-  width: 100%;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
   justify-content: flex-start;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 5px;
-  padding-left: 8px;
+  min-width: 0;
+  padding-left: 0;
 }
+
 .auto-effects-toggle {
+  flex: 0 1 auto;
+  min-width: 0;
   padding: 5px 8px;
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--bg-secondary) 82%, transparent);
+  color: var(--text-muted) !important;
+  -webkit-text-fill-color: var(--text-muted) !important;
+  white-space: nowrap;
   font-size: 9px;
+}
+
+.auto-effects-toggle:hover {
+  background: var(--tile-hover);
+  color: var(--text) !important;
+  -webkit-text-fill-color: var(--text) !important;
+}
+
+.auto-effects-toggle.active {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--border));
+  background: color-mix(in srgb, var(--accent) 13%, var(--bg-secondary));
+  color: var(--accent) !important;
+  -webkit-text-fill-color: var(--accent) !important;
+  box-shadow: 0 1px 5px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+@media (max-width: 360px) {
+  #vizFlyout {
+    width: calc(100vw - 24px);
+    min-width: 0;
+  }
+  .effect-heading { gap: 4px; }
+  .effect-heading .flyout-title { font-size: 0.65rem; letter-spacing: 0.035em; }
+  .auto-effects-toggle { padding: 5px 6px; font-size: 8px; }
 }
