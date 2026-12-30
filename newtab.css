@@ -1457,3 +1457,21 @@ html[data-theme] #themeFlyout .theme-btn:hover {
   height: 120%;
   transform: translateZ(18px);
 }
+
+
+/* Photoreal 3D tile head: the source tile image is mapped onto the skin mesh. */
+.tile:not(.tile-add):has(.liquid-head-canvas) .tile-icon > img {
+  opacity: 0 !important;
+  filter: none !important;
+}
+.tile:not(.tile-add) .liquid-head-canvas {
+  position: absolute;
+  z-index: 6;
+  inset: -18%;
+  width: 136%;
+  height: 136%;
+  display: block;
+  pointer-events: none;
+  transform: translateZ(20px);
+  filter: drop-shadow(0 8px 13px rgba(0, 0, 0, .34));
+}
