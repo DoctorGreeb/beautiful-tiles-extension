@@ -1523,3 +1523,20 @@ html[data-theme] #themeFlyout .theme-btn:hover {
 .widget-weather-icon{font-size:1.35rem;line-height:1}.widget-tile.loading .widget-main{font-size:.9rem;letter-spacing:0}
 .widget-tile.weather-error .widget-sub{white-space:normal}
 @media(max-width:480px){.widget-picker-grid{grid-template-columns:1fr}.widget-choice{min-height:90px}}
+
+
+/* Weather and information widgets: readable multi-line labels for long place names. */
+.widget-tile .tile-icon{min-width:0;min-height:var(--tile-size);box-sizing:border-box;overflow:hidden;gap:4px;padding:8px 7px}
+.widget-tile .widget-main{max-width:100%;font-size:clamp(1.05rem,5vw,1.65rem);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.widget-tile .widget-sub{display:-webkit-box;width:100%;max-width:100%;min-width:0;white-space:normal;overflow:hidden;overflow-wrap:anywhere;word-break:normal;text-overflow:clip;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2;font-size:clamp(.58rem,2.1vw,.68rem);text-align:center}
+.widget-tile .widget-weather-icon{flex:0 0 auto}
+
+/* Android-style long-press rearrangement. */
+.tiles-container{touch-action:pan-y}
+.tile:not(.tile-add){user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
+.tile:not(.tile-add) img{-webkit-user-drag:none}
+.tile.is-dragging{z-index:100;position:relative;cursor:grabbing;transform:translate(var(--drag-x,0),var(--drag-y,0)) translateY(-12px) scale(1.09) rotate(-2deg)!important;transition:transform .12s ease,filter .2s ease!important;filter:drop-shadow(0 22px 26px rgba(0,0,0,.42));opacity:.96;will-change:transform;pointer-events:none}
+.tile.is-dragging .tile-icon{box-shadow:0 28px 55px rgba(0,0,0,.48),0 0 0 2px var(--accent),0 0 34px color-mix(in srgb,var(--accent) 42%,transparent)!important}
+body.tiles-reordering,body.tiles-reordering *{cursor:grabbing!important}
+body.tiles-reordering .tile:not(.is-dragging){transition:transform .22s cubic-bezier(.2,.8,.2,1),filter .22s ease}
+@media(prefers-reduced-motion:reduce){.tile.is-dragging{transition:none!important}}
