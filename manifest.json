@@ -8,6 +8,7 @@
   },
   "permissions": [
     "bookmarks",
+    "history",
     "browsingData",
     "favicon",
     "scripting",
