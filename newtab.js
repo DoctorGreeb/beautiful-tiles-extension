@@ -1680,6 +1680,8 @@
     cancelSpotifyCollapse();
     spotifyDock.classList.add('visible');
     spotifyDock.classList.remove('collapsed');
+    const dockButton = document.getElementById('spotifyDockBtn');
+    if (dockButton) dockButton.classList.add('active');
     chrome.storage.local.set({ spotify_dock: true });
   }
 
@@ -1687,6 +1689,8 @@
     if (!spotifyDock) return;
     cancelSpotifyCollapse();
     spotifyDock.classList.remove('visible', 'collapsed');
+    const dockButton = document.getElementById('spotifyDockBtn');
+    if (dockButton) dockButton.classList.remove('active');
     chrome.storage.local.set({ spotify_dock: false });
   }
 
@@ -1715,6 +1719,10 @@
     if (!uri) return false;
     pendingSpotifyUrl = 'https://open.spotify.com/' + uri.replace('spotify:', '').replace(':', '/');
     if (spotifyController) spotifyController.loadUri(uri);
+    else if (spotifyEmbed) {
+      const fallbackFrame = spotifyEmbed.querySelector('iframe');
+      if (fallbackFrame) fallbackFrame.src = toSpotifyEmbed(uri);
+    }
     return true;
   }
   async function showSpotifyTrack(uri) {
@@ -1788,7 +1796,14 @@
   });
 
   chrome.storage.local.get(['spotify_embed'], function(res) {
-    if (res.spotify_embed) pendingSpotifyUrl = res.spotify_embed;
+    if (res.spotify_embed) {
+      pendingSpotifyUrl = res.spotify_embed;
+      if (spotifyController) loadSpotifyEntity(res.spotify_embed);
+      else if (spotifyEmbed) {
+        const fallbackFrame = spotifyEmbed.querySelector('iframe');
+        if (fallbackFrame) fallbackFrame.src = toSpotifyEmbed(res.spotify_embed);
+      }
+    }
     showSpotifyDock();
     // После первоначального появления панель сама компактно свернётся,
     // если курсор не находится над ней.
