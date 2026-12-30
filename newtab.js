@@ -2362,7 +2362,7 @@
   let effectTransitionActive = false;
 
   function captureEffectTransition() {
-    const source = document.getElementById('visualizer');
+    const source = document.getElementById('vizBg');
     if (!source) return;
     if (!effectTransitionCanvas) effectTransitionCanvas = document.createElement('canvas');
     effectTransitionCanvas.width = source.width;
