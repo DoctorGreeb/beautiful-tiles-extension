@@ -198,6 +198,7 @@
     <button data-action="edit">✏️ Редактировать</button>
     <button data-action="change-image">🖼 Сменить картинку</button>
     <button data-action="from-bookmarks">📑 Из закладок Chrome</button>
+    <button data-action="change-location" hidden>📍 Изменить город</button>
     <div class="menu-divider"></div>
     <button data-action="delete" class="danger">🗑 Удалить</button>
   </div>
@@ -205,8 +206,12 @@
   <!-- Modal: Add / Edit -->
   <div class="modal-overlay" id="modalOverlay">
     <div class="modal">
+      <div class="add-tabs" role="tablist" aria-label="Что добавить">
+        <button type="button" class="add-tab active" data-add-tab="tile" role="tab" aria-selected="true">Плитка</button>
+        <button type="button" class="add-tab" data-add-tab="widget" role="tab" aria-selected="false">Виджет</button>
+      </div>
       <h2 id="modalTitle">Добавить плитку</h2>
-      <form id="tileForm">
+      <form id="tileForm" data-add-panel="tile">
         <div class="form-group">
           <label>Название</label>
           <input type="text" id="tileTitle" placeholder="Например: YouTube" required>
@@ -240,6 +245,13 @@
           <button type="submit" class="btn-primary" id="saveTile">Сохранить</button>
         </div>
       </form>
+      <section class="widget-picker" data-add-panel="widget" hidden>
+        <div class="widget-picker-grid">
+          <button type="button" class="widget-choice" data-widget-type="weather"><span class="widget-choice-icon">🌤️</span><strong>Погода</strong><small>Температура и условия сейчас</small></button>
+          <button type="button" class="widget-choice" data-widget-type="clock"><span class="widget-choice-icon">🕒</span><strong>Часы</strong><small>Текущее местное время</small></button>
+          <button type="button" class="widget-choice" data-widget-type="calendar"><span class="widget-choice-icon">📅</span><strong>Календарь</strong><small>Дата и день недели</small></button>
+        </div>
+      </section>
     </div>
   </div>
 
