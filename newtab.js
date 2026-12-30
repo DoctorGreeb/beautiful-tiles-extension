@@ -327,7 +327,7 @@
   let bassSmooth = 0, midSmooth = 0, trebleSmooth = 0, beatPulse = 0, bassPrevious = 0;
   let energyPrevious = 0, lastBeatAt = 0;
   let tesseractAngle = 0;
-  const ALLOWED_FRACTALS = ['sierpinski','koch','dragon','fern','tree','spiral','square_vortex','square_mosaic','crystal'];
+  const ALLOWED_FRACTALS = ['sierpinski','koch','dragon','fern','tree','spiral','pythagoras','carpet','square_spiral'];
   let fractalMode = ALLOWED_FRACTALS.includes(localStorage.getItem('gmt_fractal')) ? localStorage.getItem('gmt_fractal') : 'sierpinski';
   let shapeMode = localStorage.getItem('gmt_shape') || 'tesseract';
   let shiftHue = 0;
@@ -516,7 +516,7 @@
     const smooth = Math.min(0.08, Math.max(0.008, vizParams.zoomSmooth * 0.8));
     fractalPanX += (fractalTargetX - fractalPanX) * smooth;
     fractalPanY += (fractalTargetY - fractalPanY) * smooth;
-    fractalRot += (0.00035 + midSmooth * 0.0014 + kick * 0.0025) * vizParams.rotSpeed;
+    fractalRot += (0.006 + midSmooth * 0.012 + kick * 0.025) * (0.75 + vizParams.rotSpeed * 0.75);
   }
 
   function applyProceduralZoom(ctx, anchorX, anchorY) {
@@ -736,15 +736,124 @@
     ctx.stroke(); ctx.globalAlpha = 1;
   }
 
-  function drawSquarePattern(ctx, w, h, c1, c2, mode, time) {
-    ctx.save(); ctx.translate(w/2,h/2); ctx.rotate(fractalRot*0.35);
-    const beat=Math.min(1,bassSmooth*vizParams.sens+beatPulse*vizParams.pulse), pulse=1+beat*0.12, size=Math.min(w,h)*0.43*pulse;
-    function tile(x,y,s,d,p){ if(d<=0||s<2)return; const shimmer=0.5+0.5*Math.sin(time*3.2+p*2.1+beatPulse*4); ctx.globalAlpha=0.16+shimmer*0.62; ctx.fillStyle=(d+p)%2?c1:c2; ctx.strokeStyle=ctx.fillStyle;
-      if(mode==='square_vortex'){ctx.save();ctx.translate(x,y);ctx.rotate(p*0.22+time*0.08);ctx.fillRect(-s/2,-s/2,s,s);ctx.strokeRect(-s/2,-s/2,s,s);ctx.restore();for(let i=0;i<4;i++){let a=i*Math.PI/2+p*0.16;tile(x+Math.cos(a)*s*0.55,y+Math.sin(a)*s*0.55,s*0.48,d-1,p+i+1);}}
-      else if(mode==='square_mosaic'){ctx.fillRect(x-s/2,y-s/2,s,s);let ns=s/3;for(let gy=-1;gy<=1;gy++)for(let gx=-1;gx<=1;gx++)if((gx||gy)&&((gx+gy+d+p)&1)===0)tile(x+gx*ns,y+gy*ns,ns*0.92,d-1,p+gx+gy+4);}
-      else{ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI/4+p*0.12);ctx.fillRect(-s*.35,-s*.35,s*.7,s*.7);ctx.strokeRect(-s*.48,-s*.48,s*.96,s*.96);ctx.restore();for(let i=0;i<4;i++){let a=i*Math.PI/2+Math.PI/4;tile(x+Math.cos(a)*s*.52,y+Math.sin(a)*s*.52,s*.48,d-1,p+i+2);}}
+  // Три новых квадратных фрактала. Каждый кадр строится заново,
+  // поэтому вращение и музыкальные импульсы остаются плавными.
+
+  function drawPythagorasTree(ctx, w, h, c1, c2, time) {
+    const beat = Math.min(1, bassSmooth * vizParams.sens + beatPulse * vizParams.pulse);
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.86);
+    ctx.rotate(fractalRot * 1.15);
+    const scale = Math.min(w, h) * (0.19 + beat * 0.025) * Math.pow(fractalZoom, 0.035);
+    ctx.scale(scale, -scale);
+
+    function branch(x, y, size, angle, depth) {
+      if (depth <= 0 || size < 0.018) return;
+      const sway = Math.sin(time * 1.3 + depth * 0.7) * 0.035;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle + sway + beat * 0.035);
+      const hue = depth % 2 ? c1 : c2;
+      ctx.fillStyle = hue;
+      ctx.strokeStyle = hue;
+      ctx.globalAlpha = 0.28 + (depth / 8) * 0.5 + beatPulse * 0.12;
+      ctx.lineWidth = 0.012;
+      ctx.fillRect(-size / 2, -size, size, size);
+      ctx.strokeRect(-size / 2, -size, size, size);
+      const next = size * (0.69 + beat * 0.025);
+      // Ветви выходят из двух верхних углов квадрата.
+      branch(-size * 0.18, -size, next, -0.62 - midSmooth * 0.16, depth - 1);
+      branch(size * 0.18, -size, next, 0.62 + midSmooth * 0.16, depth - 1);
+      ctx.restore();
     }
-    tile(0,0,size,4,0); ctx.restore();ctx.globalAlpha=1;
+
+    // Ствол и две расходящиеся ветви образуют настоящий рекурсивный фрактал.
+    branch(0, 0, 0.34, 0, 8);
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
+  function drawSierpinskiCarpet(ctx, w, h, c1, c2, time) {
+    const beat = Math.min(1, bassSmooth * vizParams.sens + beatPulse * vizParams.pulse);
+    const size = Math.min(w, h) * (0.82 + beat * 0.035);
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.5);
+    ctx.rotate(fractalRot * -0.9);
+    ctx.scale(1 + beat * 0.045, 1 + beat * 0.045);
+
+    function carpet(x, y, side, depth, phase) {
+      if (depth <= 0 || side < 2) return;
+      const cell = side / 3;
+      const shimmer = 0.72 + 0.28 * Math.sin(time * 2.4 + phase + beatPulse * 5);
+      // Центральная ячейка вырезается, восемь оставшихся рекурсивно делятся.
+      ctx.globalAlpha = (0.34 + depth * 0.095) * shimmer;
+      ctx.fillStyle = (depth + phase) % 2 ? c1 : c2;
+      ctx.fillRect(x + cell, y + cell, cell, cell);
+      if (depth === 1) return;
+      for (let gy = 0; gy < 3; gy++) {
+        for (let gx = 0; gx < 3; gx++) {
+          if (gx === 1 && gy === 1) continue;
+          carpet(x + gx * cell, y + gy * cell, cell, depth - 1, phase + gx * 2 + gy * 3);
+        }
+      }
+    }
+
+    carpet(-size / 2, -size / 2, size, 4, 0);
+    // Тонкая внешняя рамка подчёркивает форму и тоже вращается вместе с узором.
+    ctx.globalAlpha = 0.7;
+    ctx.strokeStyle = c2;
+    ctx.lineWidth = Math.max(1, size * 0.003);
+    ctx.strokeRect(-size / 2, -size / 2, size, size);
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
+  function drawSquareSpiral(ctx, w, h, c1, c2, time) {
+    const beat = Math.min(1, bassSmooth * vizParams.sens + beatPulse * vizParams.pulse);
+    const maxSide = Math.min(w, h) * (0.9 + beat * 0.06);
+    const turns = 34;
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.5);
+    ctx.rotate(fractalRot * 1.35);
+    ctx.scale(1 + beat * 0.06, 1 + beat * 0.06);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // Непрерывная квадратная спираль: каждый виток постепенно раскрывается наружу.
+    for (let layer = 0; layer < 3; layer++) {
+      const direction = layer % 2 ? -1 : 1;
+      const phase = time * (0.35 + layer * 0.08) * direction;
+      ctx.beginPath();
+      for (let i = 0; i <= turns * 4; i++) {
+        const segment = i % 4;
+        const ring = Math.floor(i / 4);
+        const progress = (ring + segment / 4) / turns;
+        const radius = 4 + progress * maxSide * 0.48;
+        const angle = segment * Math.PI / 2 + phase + (layer * Math.PI / 6);
+        const x = Math.cos(angle) * radius;
+        const y = Math.sin(angle) * radius;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = layer === 1 ? c2 : c1;
+      ctx.globalAlpha = 0.32 + layer * 0.17 + beatPulse * 0.12;
+      ctx.lineWidth = Math.max(1, Math.min(w, h) * (0.0015 + layer * 0.00045));
+      ctx.stroke();
+    }
+
+    // Светящиеся узлы пробегают по спирали в такт басу.
+    for (let i = 0; i < 48; i++) {
+      const p = (i / 48 + time * (0.045 + beat * 0.025)) % 1;
+      const radius = 8 + p * maxSide * 0.48;
+      const angle = p * Math.PI * turns * 2 + time * 0.8;
+      const x = Math.cos(angle) * radius;
+      const y = Math.sin(angle) * radius;
+      ctx.globalAlpha = 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(time * 5 + i)) + beatPulse * 0.12;
+      ctx.fillStyle = i % 2 ? c1 : c2;
+      const dot = 1.5 + beat * 2.8;
+      ctx.fillRect(x - dot / 2, y - dot / 2, dot, dot);
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
   }
 
   function drawVisualizer(canvas) {
@@ -802,8 +911,12 @@
       drawFractalBranch(ctx, -w * 0.25, -h * 0.05, -Math.PI / 2 - 0.4, baseLen * 0.7, 0, maxDepth - 1, c2, c1);
       drawFractalBranch(ctx, w * 0.25, -h * 0.05, -Math.PI / 2 + 0.4, baseLen * 0.7, 0, maxDepth - 1, c2, c1);
       ctx.restore();
-    } else if (fractalMode === 'square_vortex' || fractalMode === 'square_mosaic' || fractalMode === 'crystal') {
-      drawSquarePattern(ctx,w,h,c1,c2,fractalMode,time);
+    } else if (fractalMode === 'pythagoras') {
+      drawPythagorasTree(ctx, w, h, c1, c2, time);
+    } else if (fractalMode === 'carpet') {
+      drawSierpinskiCarpet(ctx, w, h, c1, c2, time);
+    } else if (fractalMode === 'square_spiral') {
+      drawSquareSpiral(ctx, w, h, c1, c2, time);
     } else if (fractalMode === 'spiral') {
       ctx.save();
       ctx.translate(w * 0.5, h * 0.5);
