@@ -1628,8 +1628,18 @@ body.tiles-reordering .tile:not(.is-dragging){transition:transform .22s cubic-be
 /* v1.9.31: full-size effect controls and theme-aware light surfaces. */
 html,
 body {
-  background: var(--bg) !important;
-  background-color: var(--bg) !important;
+  background-color: var(--bg);
+}
+
+/* Explicitly paint the page surface for the two light palettes.
+   The full-screen visualizer canvases stay transparent above this layer. */
+html[data-theme="light"],
+html[data-theme="light"] body {
+  background-color: #eef2f7 !important;
+}
+html[data-theme="ice"],
+html[data-theme="ice"] body {
+  background-color: #e8f4ff !important;
 }
 
 /* Keep the browser's native controls consistent with the active palette. */
@@ -1650,8 +1660,8 @@ html[data-theme="shift"] {
 
 /* The menu grows; button dimensions and label sizes stay at their original size. */
 #vizFlyout {
-  width: 440px;
-  min-width: 440px;
+  width: 370px;
+  min-width: 370px;
   max-width: calc(100vw - 24px);
 }
 
@@ -1709,7 +1719,7 @@ html[data-theme="shift"] {
 }
 
 /* On narrow screens the heading wraps instead of squeezing its controls. */
-@media (max-width: 440px) {
+@media (max-width: 370px) {
   #vizFlyout {
     width: calc(100vw - 24px);
     min-width: 0;
