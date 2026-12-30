@@ -1342,21 +1342,21 @@ html[data-theme] #themeFlyout .theme-btn:hover {
 
 
 /* Объёмные плитки: фронтальная грань и две реальные боковые поверхности. */
-.tiles-container { perspective: 1050px; perspective-origin: 50% 42%; }
+.tiles-container { perspective: 760px; perspective-origin: 50% 42%; }
 .tile:not(.tile-add) {
   --tile-tilt-x: 0deg;
   --tile-tilt-y: 0deg;
   --tile-glow-x: 50%;
   --tile-glow-y: 50%;
   transform-style: preserve-3d;
-  perspective: 700px;
-  transition: transform .18s cubic-bezier(.2,.75,.25,1);
+  perspective: 520px;
+  transition: transform .14s cubic-bezier(.2,.75,.25,1);
 }
 .tile:not(.tile-add) .tile-icon {
-  --tile-depth: 12px;
+  --tile-depth: 22px;
   transform-style: preserve-3d;
   transform: rotateX(var(--tile-tilt-x)) rotateY(var(--tile-tilt-y)) translateZ(0);
-  transition: transform .18s cubic-bezier(.2,.75,.25,1), box-shadow .2s ease, border-color .2s ease;
+  transition: transform .14s cubic-bezier(.2,.75,.25,1), box-shadow .2s ease, border-color .2s ease;
   overflow: visible;
   isolation: isolate;
 }
@@ -1367,7 +1367,7 @@ html[data-theme] #themeFlyout .theme-btn:hover {
   z-index: 0;
   background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 72%, #111), color-mix(in srgb, var(--accent) 28%, #050505));
   border: 1px solid color-mix(in srgb, var(--accent) 55%, #111);
-  box-shadow: inset 0 0 9px rgba(0,0,0,.28);
+  box-shadow: inset 0 0 9px rgba(0,0,0,.48);
 }
 .tile:not(.tile-add) .tile-3d-face-right,
 .tile:not(.tile-add) .tile-3d-face-left {
@@ -1408,7 +1408,7 @@ html[data-theme] #themeFlyout .theme-btn:hover {
   border-radius: 0 0 var(--radius) var(--radius);
 }
 .tile:not(.tile-add):hover .tile-icon {
-  box-shadow: 0 18px 34px rgba(0,0,0,.32), 0 0 0 1px var(--accent),
+  box-shadow: 0 24px 42px rgba(0,0,0,.46), 0 0 0 1px var(--accent),
     0 0 28px color-mix(in srgb, var(--accent) 32%, transparent);
 }
 .tile:not(.tile-add) .tile-icon::after {
@@ -1420,7 +1420,7 @@ html[data-theme] #themeFlyout .theme-btn:hover {
   opacity: 0;
   border-radius: inherit;
   background: radial-gradient(circle at var(--tile-glow-x) var(--tile-glow-y),
-    rgba(255,255,255,.28), transparent 48%);
+    rgba(255,255,255,.38), transparent 58%);
   transition: opacity .2s ease;
 }
 .tile:not(.tile-add):hover .tile-icon::after { opacity: 1; }
