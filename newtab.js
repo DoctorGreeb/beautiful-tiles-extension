@@ -1728,6 +1728,173 @@
     ctx.globalAlpha = 1;
   }
 
+  // Отдельный режим процедурных эффектов. Все формы строятся математически
+  // каждый кадр, без заранее подготовленных изображений.
+  const ALLOWED_EFFECTS = ['fractals','aurora','orbitals','plasma','attractor','interference','magnetic'];
+  let effectMode = ALLOWED_EFFECTS.includes(localStorage.getItem('gmt_effect'))
+    ? localStorage.getItem('gmt_effect') : 'fractals';
+
+  function drawProceduralEffect(ctx, w, h, time, c1, c2) {
+    const cx = w * 0.5, cy = h * 0.5;
+    const bass = Math.min(1, bassSmooth * vizParams.sens);
+    const mid = Math.min(1, midSmooth * vizParams.sens);
+    const treble = Math.min(1, trebleSmooth * vizParams.sens);
+    const energy = 0.35 + bass * 0.9 + beatPulse * vizParams.pulse * 0.35;
+    const density = Math.max(0.35, vizParams.density);
+    const detail = Math.max(24, Math.min(150, Math.round(58 * vizParams.complexity * density)));
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (effectMode === 'aurora') {
+      // Слои бегущих синусоидальных лент с нелинейным изгибом.
+      for (let layer = 0; layer < 9; layer++) {
+        const baseY = h * (0.25 + layer * 0.065);
+        ctx.beginPath();
+        for (let x = -20; x <= w + 20; x += Math.max(5, w / 220)) {
+          const nx = x / w;
+          const wave = Math.sin(nx * 7 + time * (0.22 + layer * 0.025) + layer) * h * (0.035 + mid * 0.025);
+          const fold = Math.sin(nx * 15 - time * 0.42 + layer * 0.7) * h * 0.018;
+          const y = baseY + wave + fold + Math.sin(nx * 3 + time * 0.18) * h * 0.04;
+          if (x < 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = layer % 2 ? c1 : c2;
+        ctx.globalAlpha = 0.10 + layer * 0.012 + bass * 0.035;
+        ctx.lineWidth = h * (0.012 + layer * 0.0015);
+        ctx.shadowColor = layer % 2 ? c1 : c2;
+        ctx.shadowBlur = 22 + bass * 24;
+        ctx.stroke();
+      }
+    } else if (effectMode === 'orbitals') {
+      // Розетки Лиссажу: гармоники вращаются с разными частотами.
+      const count = 7 + Math.round(vizParams.complexity * 5);
+      for (let ring = 0; ring < count; ring++) {
+        const phase = time * (0.16 + ring * 0.013) + ring * Math.PI / count;
+        const rx = Math.min(w, h) * (0.12 + ring * 0.035) * (1 + bass * 0.13);
+        const ry = rx * (0.42 + 0.08 * Math.sin(phase));
+        ctx.beginPath();
+        for (let i = 0; i <= 900; i++) {
+          const a = i / 900 * Math.PI * 2;
+          const modulation = 1 + 0.16 * Math.sin(a * (3 + ring % 5) + phase * 2);
+          const x = cx + Math.cos(a * (1 + ring % 3) + phase) * rx * modulation;
+          const y = cy + Math.sin(a * (2 + ring % 4) - phase * 1.3) * ry * modulation;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.strokeStyle = ring % 2 ? c1 : c2;
+        ctx.globalAlpha = 0.22 + 0.28 * (ring / count);
+        ctx.lineWidth = Math.max(1, h * 0.0012);
+        ctx.shadowColor = ring % 2 ? c1 : c2;
+        ctx.shadowBlur = 12 + treble * 18;
+        ctx.stroke();
+      }
+    } else if (effectMode === 'plasma') {
+      // Интерференция нескольких движущихся полей создаёт живую плазменную сетку.
+      const step = Math.max(7, Math.floor(Math.min(w, h) / 95));
+      for (let y = 0; y < h; y += step) {
+        for (let x = 0; x < w; x += step) {
+          const nx = (x - cx) / Math.max(1, Math.min(w, h));
+          const ny = (y - cy) / Math.max(1, Math.min(w, h));
+          const v = Math.sin(nx * 18 + time * 0.8) +
+            Math.sin(ny * 22 - time * 0.65) +
+            Math.sin((nx + ny) * 15 + time * 0.48) +
+            Math.sin(Math.hypot(nx, ny) * 28 - time);
+          const radius = step * (0.12 + (v + 4) * 0.095) * (1 + bass * 0.35);
+          ctx.globalAlpha = 0.12 + (v + 4) * 0.045;
+          ctx.fillStyle = v > 0 ? c1 : c2;
+          ctx.beginPath();
+          ctx.arc(x, y, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else if (effectMode === 'attractor') {
+      // Двухмерная проекция аттрактора Лоренца, вычисляемая методом Эйлера.
+      let x = 0.1, y = 0, z = 0;
+      const sigma = 10, rho = 28 + mid * 5, beta = 8 / 3;
+      const dt = 0.004;
+      const points = Math.round(9000 * density * vizParams.complexity);
+      const scale = Math.min(w, h) * 0.014 * (1 + bass * 0.12);
+      ctx.beginPath();
+      for (let i = 0; i < points; i++) {
+        const dx = sigma * (y - x);
+        const dy = x * (rho - z) - y;
+        const dz = x * y - beta * z;
+        x += dx * dt; y += dy * dt; z += dz * dt;
+        const px = cx + (x * Math.cos(time * 0.08) - z * Math.sin(time * 0.08)) * scale;
+        const py = cy + (y * 0.72 + z * 0.28) * scale;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = c1;
+      ctx.globalAlpha = 0.68;
+      ctx.lineWidth = Math.max(1, h * 0.0011);
+      ctx.shadowColor = c2;
+      ctx.shadowBlur = 15 + bass * 22;
+      ctx.stroke();
+    } else if (effectMode === 'interference') {
+      // Две вращающиеся системы волн создают узлы и движущиеся лепестки.
+      const rings = Math.min(26, Math.round(13 * vizParams.complexity + 8));
+      for (let ring = 1; ring <= rings; ring++) {
+        const radius = ring * Math.min(w, h) / (rings + 2);
+        ctx.beginPath();
+        for (let i = 0; i <= 720; i++) {
+          const a = i / 720 * Math.PI * 2;
+          const r = radius + Math.sin(a * 6 + time * 1.1) * h * 0.012 +
+            Math.sin(a * 11 - time * 0.72 + ring * 0.22) * h * 0.009 +
+            Math.sin(a * 3 + time * 0.4) * bass * h * 0.025;
+          const px = cx + Math.cos(a + time * 0.025) * r;
+          const py = cy + Math.sin(a + time * 0.025) * r;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.strokeStyle = ring % 2 ? c1 : c2;
+        ctx.globalAlpha = 0.13 + treble * 0.08;
+        ctx.lineWidth = Math.max(1, h * 0.001);
+        ctx.stroke();
+      }
+    } else if (effectMode === 'magnetic') {
+      // Линии магнитного диполя вокруг двух полюсов, слегка смещаемых басом.
+      const left = { x: cx - w * 0.16, y: cy + Math.sin(time * 0.35) * h * 0.05 };
+      const right = { x: cx + w * 0.16, y: cy - Math.sin(time * 0.35) * h * 0.05 };
+      for (let line = 0; line < detail; line++) {
+        const angle = line / detail * Math.PI * 2;
+        const startX = left.x + Math.cos(angle) * h * 0.055;
+        const startY = left.y + Math.sin(angle) * h * 0.055;
+        let px = startX, py = startY;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        for (let step = 0; step < 150; step++) {
+          const dx1 = px - left.x, dy1 = py - left.y;
+          const dx2 = px - right.x, dy2 = py - right.y;
+          const r1 = Math.max(100, dx1 * dx1 + dy1 * dy1);
+          const r2 = Math.max(100, dx2 * dx2 + dy2 * dy2);
+          let vx = -dy1 / (r1 * Math.sqrt(r1)) + dy2 / (r2 * Math.sqrt(r2));
+          let vy = dx1 / (r1 * Math.sqrt(r1)) - dx2 / (r2 * Math.sqrt(r2));
+          const length = Math.hypot(vx, vy) || 1;
+          px += vx / length * 3.2;
+          py += vy / length * 3.2;
+          ctx.lineTo(px, py);
+          if (px < -20 || px > w + 20 || py < -20 || py > h + 20) break;
+        }
+        ctx.strokeStyle = line % 2 ? c1 : c2;
+        ctx.globalAlpha = 0.16 + bass * 0.13;
+        ctx.lineWidth = 1 + bass * 0.8;
+        ctx.stroke();
+      }
+      [left, right].forEach((pole, index) => {
+        ctx.beginPath();
+        ctx.arc(pole.x, pole.y, h * (0.012 + bass * 0.008), 0, Math.PI * 2);
+        ctx.fillStyle = index ? c1 : c2;
+        ctx.globalAlpha = 0.75;
+        ctx.shadowBlur = 28;
+        ctx.shadowColor = index ? c1 : c2;
+        ctx.fill();
+      });
+    }
+    ctx.restore();
+  }
+
   function drawVisualizer(canvas) {
     if (!canvas) return;
     const outputCtx = canvas.getContext('2d');
@@ -1757,6 +1924,10 @@
     const beatTurn = Math.sin(time * 2.1) * hitEase * 0.0014;
     const beatX = Math.sin(time * 2.7) * hitEase * 1.4;
     const beatY = Math.cos(time * 2.2) * hitEase * 1.1;
+    if (effectMode !== 'fractals') {
+      drawProceduralEffect(outputCtx, w, h, time, c1, c2);
+      return;
+    }
     // В 2D рисуем напрямую; для 3D/4D сначала сохраняем чистый кадр фрактала
     // на отдельный холст, а затем проецируем его слоями на основной canvas.
     if (fractalDimension !== '2d') {
@@ -2098,6 +2269,9 @@
     const btn = e.target.closest('.viz-opt');
     if (!btn) return;
     if (btn.dataset.fractal) {
+      effectMode = 'fractals';
+      localStorage.setItem('gmt_effect', effectMode);
+      updateEffectButtons();
       fractalMode = btn.dataset.fractal;
       localStorage.setItem('gmt_fractal', fractalMode);
       fractalZoom = fractalMode === 'sierpinski' ? 8 : 1;
@@ -2119,6 +2293,9 @@
       });
     }
     if (btn.dataset.shape) {
+      effectMode = 'fractals';
+      localStorage.setItem('gmt_effect', effectMode);
+      updateEffectButtons();
       shapeMode = btn.dataset.shape;
       localStorage.setItem('gmt_shape', shapeMode);
       vizFlyout.querySelectorAll('[data-shape]').forEach(function(b) {
@@ -2126,6 +2303,23 @@
       });
     }
   });
+
+  function updateEffectButtons() {
+    document.querySelectorAll('[data-effect]').forEach(function(button) {
+      button.classList.toggle('active', button.dataset.effect === effectMode);
+    });
+  }
+  if (vizFlyout) {
+    vizFlyout.querySelectorAll('[data-effect]').forEach(function(button) {
+      button.addEventListener('click', function(event) {
+        event.stopPropagation();
+        effectMode = button.dataset.effect;
+        localStorage.setItem('gmt_effect', effectMode);
+        updateEffectButtons();
+      });
+    });
+  }
+  updateEffectButtons();
 
   document.querySelectorAll('[data-fractal]').forEach(function(b) {
     b.classList.toggle('active', b.dataset.fractal === fractalMode);
