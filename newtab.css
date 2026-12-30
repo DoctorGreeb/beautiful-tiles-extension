@@ -1475,3 +1475,23 @@ html[data-theme] #themeFlyout .theme-btn:hover {
   transform: translateZ(20px);
   filter: drop-shadow(0 8px 13px rgba(0, 0, 0, .34));
 }
+
+
+/* Hover cube: one tile image is repeated across all six faces. */
+.tile:not(.tile-add):has(.liquid-head-canvas) .tile-icon > img {
+  opacity: 0 !important;
+  filter: none !important;
+}
+.tile:not(.tile-add) .liquid-head-canvas {
+  position: absolute;
+  z-index: 8;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  transform: none;
+  filter: drop-shadow(0 10px 12px rgba(0, 0, 0, .28));
+  opacity: 0;
+  transition: opacity .19s ease;
+}
