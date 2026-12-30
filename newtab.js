@@ -1627,17 +1627,51 @@
   window.addEventListener('resize', resizeCanvases);
 
   // ========== SPOTIFY ==========
+  const spotifyPeek = document.getElementById('spotifyPeek');
+  let spotifyCollapseTimer = null;
+
+  function cancelSpotifyCollapse() {
+    if (spotifyCollapseTimer) {
+      clearTimeout(spotifyCollapseTimer);
+      spotifyCollapseTimer = null;
+    }
+  }
+
+  // Автосворачивание не выключает плеер: он остаётся доступен через нижний ярлычок.
+  function scheduleSpotifyCollapse() {
+    cancelSpotifyCollapse();
+    if (!spotifyDock || !spotifyDock.classList.contains('visible')) return;
+    spotifyCollapseTimer = setTimeout(function() {
+      if (!spotifyDock.matches(':hover') && !(spotifyPeek && spotifyPeek.matches(':hover'))) {
+        spotifyDock.classList.add('collapsed');
+      }
+    }, 1000);
+  }
+
   function showSpotifyDock() {
     if (!spotifyDock) return;
+    cancelSpotifyCollapse();
     spotifyDock.classList.add('visible');
+    spotifyDock.classList.remove('collapsed');
     if (ymConnectBtn) ymConnectBtn.classList.add('active');
     chrome.storage.local.set({ spotify_dock: true });
   }
+
   function hideSpotifyDock() {
     if (!spotifyDock) return;
-    spotifyDock.classList.remove('visible');
+    cancelSpotifyCollapse();
+    spotifyDock.classList.remove('visible', 'collapsed');
     if (ymConnectBtn) ymConnectBtn.classList.remove('active');
     chrome.storage.local.set({ spotify_dock: false });
+  }
+
+  if (spotifyDock) {
+    spotifyDock.addEventListener('pointerenter', cancelSpotifyCollapse);
+    spotifyDock.addEventListener('pointerleave', scheduleSpotifyCollapse);
+  }
+  if (spotifyPeek) {
+    spotifyPeek.addEventListener('pointerenter', showSpotifyDock);
+    spotifyPeek.addEventListener('focus', showSpotifyDock);
   }
   function toSpotifyEmbed(url) {
     url = (url || '').trim();
@@ -1677,6 +1711,9 @@
   chrome.storage.local.get(['spotify_embed'], function(res) {
     if (res.spotify_embed && spotifyEmbed) spotifyEmbed.src = res.spotify_embed;
     showSpotifyDock();
+    // После первоначального появления панель сама компактно свернётся,
+    // если курсор не находится над ней.
+    scheduleSpotifyCollapse();
   });
 
   const oldPanel = document.getElementById('ymPanel');
