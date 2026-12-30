@@ -2107,7 +2107,6 @@
         ctx.stroke();
       }
     }
-    }
     ctx.restore();
   }
 
