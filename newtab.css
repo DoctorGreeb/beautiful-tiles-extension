@@ -1495,3 +1495,14 @@ html[data-theme] #themeFlyout .theme-btn:hover {
   opacity: 0;
   transition: opacity .19s ease;
 }
+
+
+/* Keep the original favicon/custom image visible; the cube is an overlay, not a replacement. */
+.tile:not(.tile-add):has(.liquid-head-canvas) .tile-icon > img {
+  opacity: 1 !important;
+  visibility: visible !important;
+  filter: none !important;
+}
+.tile:not(.tile-add) .liquid-head-canvas {
+  pointer-events: none;
+}
