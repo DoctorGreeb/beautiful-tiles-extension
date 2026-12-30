@@ -1328,3 +1328,14 @@ html[data-theme] #themeFlyout .theme-btn:hover {
   .header-right { gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
   .backup-btn { padding: 7px 9px; }
 }
+
+
+/* Процедурные эффекты визуализатора */
+#vizFlyout .effect-opt {
+  position: relative;
+}
+#vizFlyout .effect-opt.active {
+  background: rgba(139, 92, 246, .18) !important;
+  color: #d8caff !important;
+  box-shadow: inset 3px 0 0 #9b7bff;
+}
