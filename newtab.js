@@ -2422,31 +2422,54 @@
         ctx.moveTo(cx-Math.cos(a)*r,cy-Math.sin(a)*r);ctx.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r);}
       ctx.strokeStyle=c2;ctx.globalAlpha=.5+kick*.25;ctx.lineWidth=1+treble;ctx.stroke();
     } else if (effectMode === 'voronoi2') {
-      // Диаграмма второго порядка: каждая ячейка принадлежит паре двух ближайших сайтов.
-      const base=Math.min(w,h),step=Math.max(5,Math.floor(base/145)),cols=Math.ceil(w/step),rows=Math.ceil(h/step);
-      const cacheKey=w+'x'+h+'x'+step;
+      // Облегчённая диаграмма второго порядка: ограничиваем число ячеек
+      // и сайтов, чтобы стоимость кадра оставалась предсказуемой на 4K.
+      const base=Math.min(w,h),step=Math.max(12,Math.ceil(base/72));
+      const cols=Math.ceil(w/step),rows=Math.ceil(h/step);
+      const cacheKey=w+'x'+h;
       if(!window.__gmtVoronoi2||window.__gmtVoronoi2.key!==cacheKey){
-        const sites=[];for(let i=0;i<34;i++){const a=i*2.3999632297,r=.08+.39*Math.sqrt((i+.5)/34);
-          sites.push({x:cx+Math.cos(a)*w*r,y:cy+Math.sin(a)*h*r,phase:i*1.73});}
+        const sites=[];
+        // 20 сайтов достаточно для читаемой структуры, но в разы дешевле прежних 34.
+        for(let i=0;i<20;i++){
+          const a=i*2.3999632297,r=.09+.37*Math.sqrt((i+.5)/20);
+          sites.push({x:cx+Math.cos(a)*w*r,y:cy+Math.sin(a)*h*r,phase:i*1.73});
+        }
         window.__gmtVoronoi2={key:cacheKey,sites};
       }
-      const sites=window.__gmtVoronoi2.sites,previous=new Int16Array(2);let lastPair=-1;
-      for(let gy=0;gy<rows;gy++)for(let gx=0;gx<cols;gx++){
-        const x=gx*step+step*.5,y=gy*step+step*.5;let d1=Infinity,d2=Infinity,i1=-1,i2=-1;
-        for(let i=0;i<sites.length;i++){const dx=x-sites[i].x,dy=y-sites[i].y,d=dx*dx+dy*dy;
-          if(d<d1){d2=d1;i2=i1;d1=d;i1=i;}else if(d<d2){d2=d;i2=i;}}
-        const pair=Math.min(i1,i2)*sites.length+Math.max(i1,i2),edge=Math.max(0,1-(d2-d1)/(base*base*.018));
-        const pulse=.5+.5*Math.sin(time*.8+sites[i1].phase+sites[i2].phase);
-        ctx.fillStyle=((i1+i2)&1)?c1:c2;ctx.globalAlpha=.19+pulse*.13+edge*.38+kick*.12;
-        ctx.fillRect(gx*step,gy*step,step+1,step+1);
-        if(pair!==lastPair&&edge>.13){ctx.strokeStyle=c2;ctx.globalAlpha=.3+treble*.12+kick*.12;ctx.lineWidth=.7+edge*.8;
-          ctx.strokeRect(gx*step+.5,gy*step+.5,step,step);lastPair=pair;}
+      const sites=window.__gmtVoronoi2.sites;
+      // Один проход: ищем две ближайшие точки и рисуем крупные цветовые ячейки.
+      // Убраны тысячи strokeRect и тригонометрия из внутреннего цикла.
+      for(let gy=0;gy<rows;gy++){
+        const y=gy*step,py=y+step*.5;
+        for(let gx=0;gx<cols;gx++){
+          const x=gx*step,px=x+step*.5;
+          let d1=Infinity,d2=Infinity,i1=0,i2=1;
+          for(let i=0;i<sites.length;i++){
+            const dx=px-sites[i].x,dy=py-sites[i].y,d=dx*dx+dy*dy;
+            if(d<d1){d2=d1;i2=i1;d1=d;i1=i;}
+            else if(d<d2){d2=d;i2=i;}
+          }
+          const pair=(i1+i2),edge=Math.max(0,1-(d2-d1)/(base*base*.022));
+          ctx.fillStyle=((pair)&1)?c1:c2;
+          ctx.globalAlpha=.22+edge*.34+kick*.16;
+          ctx.fillRect(x,y,step+1,step+1);
+          // Подсветка границ только там, где два ближайших сайта почти равны.
+          if(edge>.48){
+            ctx.globalAlpha=.12+edge*.22+treble*.08;
+            ctx.fillStyle=c2;
+            ctx.fillRect(x,y,step,Math.max(1,step*.055));
+          }
+        }
       }
-      // Сайты и их связи показывают, какие пары формируют вторичный порядок.
-      ctx.lineWidth=1;for(let i=0;i<sites.length;i++){const s=sites[i],a=time*.08+s.phase;
-        ctx.beginPath();ctx.arc(s.x,s.y,2+kick*2+Math.sin(a)*.7,0,Math.PI*2);ctx.fillStyle=i%2?c1:c2;
-        ctx.globalAlpha=.65+treble*.15;ctx.fill();ctx.beginPath();ctx.arc(s.x,s.y,5+kick*4,0,Math.PI*2);
-        ctx.strokeStyle=c2;ctx.globalAlpha=.18+kick*.15;ctx.stroke();}
+      // Сайты рисуются отдельно, без дорогих теней и лишних обводок.
+      ctx.lineWidth=1;
+      for(let i=0;i<sites.length;i++){
+        const s=sites[i],radius=2+kick*1.8;
+        ctx.beginPath();ctx.arc(s.x,s.y,radius,0,Math.PI*2);
+        ctx.fillStyle=i%2?c1:c2;ctx.globalAlpha=.72+treble*.12;ctx.fill();
+        ctx.beginPath();ctx.arc(s.x,s.y,4+kick*2.5,0,Math.PI*2);
+        ctx.strokeStyle=c2;ctx.globalAlpha=.2+kick*.12;ctx.stroke();
+      }
     } else if (effectMode === 'knot4d') {
       // Кривая (3,5) на клиффордовой поверхности в R4.
       // Вращаем шесть плоскостей 4D и проецируем в 2D с перспективой по скрытым осям.
