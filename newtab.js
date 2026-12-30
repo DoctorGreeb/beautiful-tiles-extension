@@ -414,8 +414,26 @@
   function showContextMenu(x, y, tileId, widgetId) {
     contextTileId = tileId;
     contextWidgetId = widgetId || null;
+    const isWidget = !!contextWidgetId;
+    const widget = isWidget ? widgets.find(item => item.id === contextWidgetId) : null;
+    // У виджетов нет редактирования плитки, смены изображения или выбора закладки.
+    ['edit', 'change-image', 'from-bookmarks'].forEach(action => {
+      const button = contextMenu.querySelector('[data-action="' + action + '"]');
+      if (!button) return;
+      button.hidden = isWidget;
+      button.style.display = isWidget ? 'none' : '';
+    });
     const locationAction = contextMenu.querySelector('[data-action="change-location"]');
-    if (locationAction) locationAction.hidden = !contextWidgetId;
+    const canChangeLocation = !!(widget && widget.type === 'weather');
+    if (locationAction) {
+      locationAction.hidden = !canChangeLocation;
+      locationAction.style.display = canChangeLocation ? '' : 'none';
+    }
+    const divider = contextMenu.querySelector('.menu-divider');
+    if (divider) {
+      divider.hidden = isWidget && !canChangeLocation;
+      divider.style.display = isWidget && !canChangeLocation ? 'none' : '';
+    }
     contextMenu.style.left = x + 'px';
     contextMenu.style.top = y + 'px';
     contextMenu.classList.add('open');
@@ -656,7 +674,14 @@
       dragHoldTimer = setTimeout(() => {
         if (!dragStartPoint || !el.isConnected) return;
         activeDraggedTile = el;
-        dragOrigin = { x: dragStartPoint.x, y: dragStartPoint.y };
+        dragOrigin = {
+          x: dragStartPoint.x,
+          y: dragStartPoint.y,
+          // Запоминаем исходную позицию в сетке: при перестановке DOM
+          // сама ячейка переезжает, поэтому компенсируем это смещение.
+          layoutX: el.offsetLeft,
+          layoutY: el.offsetTop
+        };
         activeDraggedTile.classList.add('is-dragging');
         activeDraggedTile.style.setProperty('--drag-x', '0px');
         activeDraggedTile.style.setProperty('--drag-y', '0px');
@@ -677,8 +702,12 @@
   document.addEventListener('pointermove', event => {
     if (!activeDraggedTile) return;
     event.preventDefault();
-    activeDraggedTile.style.setProperty('--drag-x', (event.clientX - dragOrigin.x) + 'px');
-    activeDraggedTile.style.setProperty('--drag-y', (event.clientY - dragOrigin.y) + 'px');
+    // DOM-позиция плитки меняется при перестановке по сетке. Вычитаем
+    // этот сдвиг, чтобы плитка оставалась точно под курсором, а не уплывала.
+    const layoutShiftX = activeDraggedTile.offsetLeft - dragOrigin.layoutX;
+    const layoutShiftY = activeDraggedTile.offsetTop - dragOrigin.layoutY;
+    activeDraggedTile.style.setProperty('--drag-x', (event.clientX - dragOrigin.x - layoutShiftX) + 'px');
+    activeDraggedTile.style.setProperty('--drag-y', (event.clientY - dragOrigin.y - layoutShiftY) + 'px');
     const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('.tile:not(.tile-add)');
     if (!target || target === activeDraggedTile || target.parentElement !== container) return;
     const targetRect = target.getBoundingClientRect();
