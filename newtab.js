@@ -2370,6 +2370,8 @@
     if (!effectTransitionCanvas) effectTransitionCanvas = document.createElement('canvas');
     effectTransitionCanvas.width = source.width;
     effectTransitionCanvas.height = source.height;
+    // Начинаем с текущего изображения, чтобы не было даже одного пустого кадра.
+    effectTransitionCanvas.getContext('2d').drawImage(source, 0, 0);
 
     // Переменные сцены объявлены внутри замыкания, поэтому сохраняем их явно.
     effectTransitionScene = {
