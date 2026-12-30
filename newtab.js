@@ -336,7 +336,7 @@
       title.textContent = tile.title;
       el.appendChild(icon);
       el.appendChild(title);
-      // Курсор задаёт небольшой наклон 3D-плитки и положение блика.
+      // Курсор задаёт усиленный наклон 3D-плитки и положение блика.
       el.addEventListener('pointermove', (e) => {
         if (e.pointerType === 'touch') return;
         const rect = el.getBoundingClientRect();
@@ -344,8 +344,8 @@
         const ny = (e.clientY - rect.top) / rect.height;
         // Наклон направлен от курсора: при движении к краю открывается
         // соответствующая боковая грань, а не просто вращается вся карточка.
-        el.style.setProperty('--tile-tilt-x', ((ny - 0.5) * 25).toFixed(2) + 'deg');
-        el.style.setProperty('--tile-tilt-y', ((0.5 - nx) * 27).toFixed(2) + 'deg');
+        el.style.setProperty('--tile-tilt-x', ((ny - 0.5) * 42).toFixed(2) + 'deg');
+        el.style.setProperty('--tile-tilt-y', ((0.5 - nx) * 46).toFixed(2) + 'deg');
         el.style.setProperty('--tile-glow-x', (nx * 100).toFixed(1) + '%');
         el.style.setProperty('--tile-glow-y', (ny * 100).toFixed(1) + '%');
       });
