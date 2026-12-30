@@ -9,6 +9,7 @@ let camera = null;
 let cube = null;
 let activeIcon = null;
 let activeTexture = null;
+let activeBitmap = null;
 let raf = 0;
 let startTime = 0;
 let lastFrame = 0;
@@ -78,15 +79,31 @@ function disposeCube() {
     activeTexture.dispose();
     activeTexture = null;
   }
+  if (activeBitmap) {
+    activeBitmap.close?.();
+    activeBitmap = null;
+  }
 }
 
-function createCube(image) {
+async function loadTileBitmap(image, imageUrl) {
+  // Загружаем исходник как Blob из контекста расширения. Для favicon Google
+  // host_permissions позволяют получить пиксели без CORS-ограничения <img>.
+  const source = imageUrl || image.currentSrc || image.src;
+  const response = await fetch(source, { credentials: 'omit', cache: 'force-cache' });
+  if (!response.ok) throw new Error('Не удалось загрузить изображение плитки: HTTP ' + response.status);
+  const blob = await response.blob();
+  if (!blob.type.startsWith('image/')) throw new Error('Источник плитки не является изображением');
+  return createImageBitmap(blob);
+}
+
+function createCube(bitmap) {
   disposeCube();
-  if (!image || !image.complete || !image.naturalWidth) {
-    throw new Error('Изображение плитки ещё не загружено');
+  if (!bitmap || !bitmap.width || !bitmap.height) {
+    throw new Error('Не удалось получить пиксели изображения плитки');
   }
 
-  activeTexture = new THREE.Texture(image);
+  activeBitmap = bitmap;
+  activeTexture = new THREE.Texture(bitmap);
   activeTexture.colorSpace = THREE.SRGBColorSpace;
   activeTexture.flipY = true;
   activeTexture.wrapS = THREE.ClampToEdgeWrapping;
@@ -112,16 +129,6 @@ function createCube(image) {
   mesh.receiveShadow = false;
   cube.add(mesh);
 
-  // Небольшая прозрачная тень под кубом подчёркивает отрыв от плитки.
-  const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.58, 40),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.2, depthWrite: false })
-  );
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = -0.78;
-  shadow.scale.set(1, 0.48, 1);
-  cube.add(shadow);
-
   cube.scale.setScalar(0.08);
   cube.position.y = -0.08;
   scene.add(cube);
@@ -130,6 +137,7 @@ function createCube(image) {
 async function showHead(detail) {
   const icon = detail && detail.icon;
   const image = detail && detail.image;
+  const imageUrl = detail && detail.imageUrl;
   if (!icon || !image) return;
 
   const myGeneration = ++generation;
@@ -148,7 +156,12 @@ async function showHead(detail) {
     if (!icon.isConnected || activeIcon !== icon || myGeneration !== generation) return;
     if (!image.naturalWidth) throw new Error('Не удалось получить пиксели изображения плитки');
 
-    createCube(image);
+    const bitmap = await loadTileBitmap(image, imageUrl);
+    if (!icon.isConnected || activeIcon !== icon || myGeneration !== generation) {
+      bitmap.close?.();
+      return;
+    }
+    createCube(bitmap);
     if (!icon.isConnected || activeIcon !== icon || myGeneration !== generation) {
       disposeCube();
       return;
