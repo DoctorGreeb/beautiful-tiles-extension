@@ -1445,3 +1445,15 @@ html[data-theme] #themeFlyout .theme-btn:hover {
 .tile:not(.tile-add):has(.liquid-head-canvas) .tile-icon > img { opacity: .10; filter: grayscale(1) blur(2px); }
 .tile:not(.tile-add) .liquid-head-canvas { position:absolute; z-index:5; inset:-9%; width:118%; height:118%; pointer-events:none; filter:drop-shadow(0 5px 12px rgba(130,190,230,.38)); }
 @media (prefers-reduced-motion: reduce) { .tile:not(.tile-add) .tile-icon > img { transition:none !important; } }
+
+/* The original tile image is sampled by the liquid face shader, then faded under it. */
+.tile:not(.tile-add):has(.liquid-head-canvas) .tile-icon > img {
+  opacity: .035;
+  filter: grayscale(1) blur(1.5px);
+}
+.tile:not(.tile-add) .liquid-head-canvas {
+  inset: -10%;
+  width: 120%;
+  height: 120%;
+  transform: translateZ(18px);
+}
