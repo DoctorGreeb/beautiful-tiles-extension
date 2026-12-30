@@ -1625,6 +1625,18 @@ body.tiles-reordering .tile:not(.is-dragging){transition:transform .22s cubic-be
   .tiles-container .tile:not(.is-dragging) { transition: none; }
 }
 
+/* v1.9.34: absolute black page background for Dark, Contrast and Chameleon. */
+html[data-theme="dark"],
+html[data-theme="contrast"],
+html[data-theme="shift"],
+html[data-theme="dark"] body,
+html[data-theme="contrast"] body,
+html[data-theme="shift"] body {
+  background: #000000 !important;
+  background-color: #000000 !important;
+  --bg: #000000;
+}
+
 /* v1.9.31: full-size effect controls and theme-aware light surfaces. */
 html,
 body {
