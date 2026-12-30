@@ -1762,6 +1762,12 @@
     });
   };
 
+  const spotifyDockBtn = document.getElementById('spotifyDockBtn');
+  if (spotifyDockBtn) spotifyDockBtn.addEventListener('click', async function() {
+    showSpotifyDock();
+    await startTabAudio();
+  });
+
   const spotifyHideBtn = document.getElementById('spotifyHideBtn');
   if (spotifyHideBtn) spotifyHideBtn.addEventListener('click', hideSpotifyDock);
   const spotifySyncBtn = document.getElementById('spotifySyncBtn');
