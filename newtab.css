@@ -1347,3 +1347,36 @@ html[data-theme] .form-group label {
   .bookmarks-list { max-height: 55vh; }
   .bm-item { padding: 10px 8px; gap: 9px; }
 }
+
+
+/* Final override: theme picker must always use readable light text. */
+html[data-theme] .flyout,
+html[data-theme] #themeFlyout {
+  background: #171c26 !important;
+  color: #eef1f5 !important;
+  border-color: rgba(255,255,255,.09) !important;
+}
+html[data-theme] .flyout .flyout-title,
+html[data-theme] .flyout .theme-btn,
+html[data-theme] .flyout .theme-btn *,
+html[data-theme] #themeFlyout .flyout-title,
+html[data-theme] #themeFlyout .theme-btn,
+html[data-theme] #themeFlyout .theme-btn * {
+  color: #eef1f5 !important;
+  -webkit-text-fill-color: #eef1f5 !important;
+  opacity: 1 !important;
+  text-shadow: none !important;
+}
+html[data-theme] .flyout .theme-btn.active,
+html[data-theme] #themeFlyout .theme-btn.active {
+  color: #eef1f5 !important;
+  -webkit-text-fill-color: #eef1f5 !important;
+  background: #293244 !important;
+  box-shadow: inset 3px 0 0 #9b7bff !important;
+}
+html[data-theme] .flyout .theme-btn:hover,
+html[data-theme] #themeFlyout .theme-btn:hover {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  background: #252d3b !important;
+}
