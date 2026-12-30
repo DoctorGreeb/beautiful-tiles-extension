@@ -155,6 +155,7 @@ function resize() {
 async function showHead(detail) {
   const icon = detail && detail.icon;
   if (!icon) return;
+  activeIcon = icon;
   ensureRenderer();
 
   try {
