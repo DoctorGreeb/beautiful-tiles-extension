@@ -117,11 +117,16 @@ function createCube() {
 
 async function loadTileBitmap(image, imageUrl) {
   const source = imageUrl || image.currentSrc || image.src;
-  const response = await fetch(source, { credentials: 'omit', cache: 'force-cache' });
-  if (!response.ok) throw new Error('HTTP ' + response.status + ' при загрузке картинки плитки');
+  console.info('[Greeb] Loading tile texture:', source);
+  const response = await fetch(source, { credentials: 'omit', cache: 'no-cache', redirect: 'follow' });
+  if (!response.ok) throw new Error('HTTP ' + response.status + ' при загрузке картинки плитки: ' + response.url);
   const blob = await response.blob();
-  if (!blob.type.startsWith('image/')) throw new Error('Сервер вернул не изображение');
-  return createImageBitmap(blob);
+  if (!blob.type.startsWith('image/')) {
+    throw new Error('Сервер вернул не изображение (' + (blob.type || 'unknown') + '): ' + response.url);
+  }
+  const bitmap = await createImageBitmap(blob);
+  console.info('[Greeb] Tile texture loaded:', bitmap.width + 'x' + bitmap.height, response.url);
+  return bitmap;
 }
 
 async function showHead(detail) {
