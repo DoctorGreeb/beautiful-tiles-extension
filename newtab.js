@@ -20,6 +20,40 @@
   let currentCustomImage = null;
 
   const container = document.getElementById('tilesContainer');
+
+  // Плитки плавно теряют прозрачность по мере удаления курсора.
+  // Считаем расстояние до ближайшей точки прямоугольника плитки,
+  // поэтому наведённая плитка остаётся полностью видимой.
+  let tileProximityFrame = 0;
+  let lastPointerX = -10000;
+  let lastPointerY = -10000;
+  function updateTileProximity() {
+    tileProximityFrame = 0;
+    if (!container) return;
+    const maxDistance = Math.max(420, Math.min(760, window.innerWidth * 0.58));
+    container.querySelectorAll('.tile').forEach(tile => {
+      if (tile.classList.contains('is-dragging')) return;
+      const rect = tile.getBoundingClientRect();
+      const nearestX = Math.max(rect.left, Math.min(lastPointerX, rect.right));
+      const nearestY = Math.max(rect.top, Math.min(lastPointerY, rect.bottom));
+      const distance = Math.hypot(lastPointerX - nearestX, lastPointerY - nearestY);
+      const t = Math.max(0, Math.min(1, distance / maxDistance));
+      const eased = t * t * (3 - 2 * t);
+      const opacity = 1 - eased * 0.84;
+      tile.style.setProperty('--cursor-opacity', opacity.toFixed(3));
+    });
+  }
+  document.addEventListener('pointermove', event => {
+    lastPointerX = event.clientX;
+    lastPointerY = event.clientY;
+    if (!tileProximityFrame) tileProximityFrame = requestAnimationFrame(updateTileProximity);
+  }, { passive: true });
+  document.addEventListener('pointerleave', event => {
+    if (event.relatedTarget) return;
+    lastPointerX = -10000;
+    lastPointerY = -10000;
+    if (!tileProximityFrame) tileProximityFrame = requestAnimationFrame(updateTileProximity);
+  });
   const contextMenu = document.getElementById('contextMenu');
   const modalOverlay = document.getElementById('modalOverlay');
   const bookmarksModal = document.getElementById('bookmarksModal');
