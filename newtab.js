@@ -254,8 +254,22 @@
       tiles = importedTiles;
       dashboardOrder = Array.isArray(parsed.dashboardOrder) ? parsed.dashboardOrder.filter(id => typeof id === 'string') : [];
       widgets = Array.isArray(parsed.widgets) ? parsed.widgets.filter(widget =>
-        widget && typeof widget.id === 'string' && ['weather','clock','calendar'].includes(widget.type)
-      ).map(widget => ({ id: widget.id, type: widget.type, location: typeof widget.location === 'string' ? widget.location.slice(0,100) : '' })) : [];
+        widget && typeof widget.id === 'string' &&
+        ['weather','clock','calendar','timer','pomodoro','countdown'].includes(widget.type)
+      ).map(widget => ({
+        ...widget,
+        id: widget.id,
+        type: widget.type,
+        location: typeof widget.location === 'string' ? widget.location.slice(0,100) : '',
+        label: typeof widget.label === 'string' ? widget.label.slice(0,80) : '',
+        targetDate: typeof widget.targetDate === 'string' ? widget.targetDate : '',
+        durationSeconds: Number.isFinite(widget.durationSeconds) ? Math.max(60, Math.min(86400, widget.durationSeconds)) : 300,
+        remainingSeconds: Number.isFinite(widget.remainingSeconds) ? Math.max(0, Math.min(86400, widget.remainingSeconds)) : 300,
+        workMinutes: Number.isFinite(widget.workMinutes) ? Math.max(1, Math.min(180, widget.workMinutes)) : 25,
+        breakMinutes: Number.isFinite(widget.breakMinutes) ? Math.max(1, Math.min(60, widget.breakMinutes)) : 5,
+        running: false,
+        endsAt: null
+      })) : [];
       const localData = {};
       if (typeof parsed.theme === 'string' &&
           ['dark','light','midnight','aurora','warm','contrast','neon','ice','blood','shift'].includes(parsed.theme)) {
@@ -416,23 +430,30 @@
     contextWidgetId = widgetId || null;
     const isWidget = !!contextWidgetId;
     const widget = isWidget ? widgets.find(item => item.id === contextWidgetId) : null;
-    // У виджетов нет редактирования плитки, смены изображения или выбора закладки.
+    const actions = ['edit', 'change-image', 'from-bookmarks', 'change-location', 'timer-toggle', 'timer-reset', 'timer-duration', 'pomodoro-skip', 'countdown-date'];
+    actions.forEach(action => {
+      const button = contextMenu.querySelector('[data-action="' + action + '"]');
+      if (button) { button.hidden = true; button.style.display = 'none'; }
+    });
     ['edit', 'change-image', 'from-bookmarks'].forEach(action => {
       const button = contextMenu.querySelector('[data-action="' + action + '"]');
-      if (!button) return;
-      button.hidden = isWidget;
-      button.style.display = isWidget ? 'none' : '';
+      if (button) { button.hidden = isWidget; button.style.display = isWidget ? 'none' : ''; }
     });
-    const locationAction = contextMenu.querySelector('[data-action="change-location"]');
-    const canChangeLocation = !!(widget && widget.type === 'weather');
-    if (locationAction) {
-      locationAction.hidden = !canChangeLocation;
-      locationAction.style.display = canChangeLocation ? '' : 'none';
-    }
+    const visibleActions = widget ? ({
+      weather: ['change-location'],
+      timer: ['timer-toggle', 'timer-reset', 'timer-duration'],
+      pomodoro: ['timer-toggle', 'timer-reset', 'pomodoro-skip'],
+      countdown: ['countdown-date']
+    }[widget.type] || []) : [];
+    visibleActions.forEach(action => {
+      const button = contextMenu.querySelector('[data-action="' + action + '"]');
+      if (button) { button.hidden = false; button.style.display = ''; }
+    });
     const divider = contextMenu.querySelector('.menu-divider');
     if (divider) {
-      divider.hidden = isWidget && !canChangeLocation;
-      divider.style.display = isWidget && !canChangeLocation ? 'none' : '';
+      const hasWidgetActions = visibleActions.length > 0;
+      divider.hidden = isWidget && !hasWidgetActions;
+      divider.style.display = isWidget && !hasWidgetActions ? 'none' : '';
     }
     contextMenu.style.left = x + 'px';
     contextMenu.style.top = y + 'px';
@@ -463,8 +484,48 @@
       widget.location = city.trim();
       delete widget.latitude;
       delete widget.longitude;
-      chrome.storage.local.set({ [WIDGETS_KEY]: widgets });
+      saveWidgets();
       renderTiles();
+      return;
+    }
+    if (action === 'timer-toggle' && widget && ['timer','pomodoro'].includes(widget.type)) {
+      hideContextMenu();
+      toggleTimerWidget(widget);
+      updateLiveWidgets();
+      return;
+    }
+    if (action === 'timer-reset' && widget && ['timer','pomodoro'].includes(widget.type)) {
+      hideContextMenu();
+      resetTimerWidget(widget);
+      return;
+    }
+    if (action === 'timer-duration' && widget && widget.type === 'timer') {
+      hideContextMenu();
+      const minutes = Number(prompt('Длительность таймера в минутах:', String(Math.round((widget.durationSeconds || 300) / 60))));
+      if (Number.isFinite(minutes) && minutes >= 1 && minutes <= 1440) {
+        widget.durationSeconds = Math.round(minutes * 60);
+        resetTimerWidget(widget);
+      }
+      return;
+    }
+    if (action === 'pomodoro-skip' && widget && widget.type === 'pomodoro') {
+      hideContextMenu();
+      skipPomodoroPhase(widget);
+      return;
+    }
+    if (action === 'countdown-date' && widget && widget.type === 'countdown') {
+      hideContextMenu();
+      const currentDate = widget.targetDate ? new Date(widget.targetDate).toISOString().slice(0, 10) : '';
+      const date = prompt('Новая дата события (ГГГГ-ММ-ДД):', currentDate);
+      if (!date) return;
+      const parsedDate = new Date(date + 'T00:00:00');
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || Number.isNaN(parsedDate.getTime())) {
+        alert('Укажи дату в формате ГГГГ-ММ-ДД.');
+        return;
+      }
+      widget.targetDate = parsedDate.toISOString();
+      saveWidgets();
+      updateLiveWidgets();
       return;
     }
     hideContextMenu();
@@ -588,6 +649,25 @@
 
   async function addWidget(type) {
     const widget = { id: generateId(), type, location: '' };
+    if (type === 'timer') {
+      widget.durationSeconds = 5 * 60;
+      widget.remainingSeconds = widget.durationSeconds;
+    } else if (type === 'pomodoro') {
+      widget.workMinutes = 25;
+      widget.breakMinutes = 5;
+      widget.phase = 'work';
+      widget.remainingSeconds = widget.workMinutes * 60;
+    } else if (type === 'countdown') {
+      const date = prompt('Дата события (ГГГГ-ММ-ДД):', new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));
+      if (!date) return;
+      const parsedDate = new Date(date + 'T00:00:00');
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || Number.isNaN(parsedDate.getTime()) || parsedDate <= new Date()) {
+        alert('Укажи будущую дату в формате ГГГГ-ММ-ДД.');
+        return;
+      }
+      widget.targetDate = parsedDate.toISOString();
+      widget.label = prompt('Название события:', 'Моё событие') || 'Событие';
+    }
     widgets.push(widget);
     await new Promise(resolve => chrome.storage.local.set({ [WIDGETS_KEY]: widgets }, resolve));
     closeModal();
@@ -607,7 +687,8 @@
     icon.innerHTML = '<div class="widget-weather-icon"></div><div class="widget-main"></div><div class="widget-sub"></div>';
     const title = document.createElement('div');
     title.className = 'tile-title';
-    title.textContent = widget.type === 'weather' ? 'Погода' : widget.type === 'clock' ? 'Часы' : 'Календарь';
+    const titles = { weather: 'Погода', clock: 'Часы', calendar: 'Календарь', timer: 'Таймер', pomodoro: 'Pomodoro', countdown: 'Обратный отсчёт' };
+    title.textContent = titles[widget.type] || 'Виджет';
     el.append(icon, title);
     el.addEventListener('contextmenu', event => {
       event.preventDefault();
@@ -620,9 +701,14 @@
         const city = prompt('Город для погоды:', '');
         if (city && city.trim()) {
           widget.location = city.trim();
+          delete widget.latitude;
+          delete widget.longitude;
           chrome.storage.local.set({ [WIDGETS_KEY]: widgets });
           refreshWeatherTile(el, widget);
         }
+      } else if (widget.type === 'timer' || widget.type === 'pomodoro') {
+        toggleTimerWidget(widget);
+        updateWidgetTile(el, widget);
       }
     });
     container.appendChild(el);
@@ -743,18 +829,104 @@
   document.addEventListener('pointerup', finishTileReordering);
   document.addEventListener('pointercancel', finishTileReordering);
 
+  function formatWidgetTime(seconds) {
+    const safe = Math.max(0, Math.ceil(seconds || 0));
+    const minutes = Math.floor(safe / 60);
+    const remainder = safe % 60;
+    return String(minutes).padStart(2, '0') + ':' + String(remainder).padStart(2, '0');
+  }
+
+  function saveWidgets() {
+    chrome.storage.local.set({ [WIDGETS_KEY]: widgets });
+  }
+
+  function toggleTimerWidget(widget) {
+    const now = Date.now();
+    if (widget.running && Number.isFinite(widget.endsAt)) {
+      widget.remainingSeconds = Math.max(0, Math.ceil((widget.endsAt - now) / 1000));
+      widget.running = false;
+      widget.endsAt = null;
+    } else {
+      if (!Number.isFinite(widget.remainingSeconds) || widget.remainingSeconds <= 0) {
+        widget.remainingSeconds = widget.type === 'pomodoro'
+          ? (widget.phase === 'break' ? widget.breakMinutes : widget.workMinutes) * 60
+          : widget.durationSeconds || 300;
+      }
+      widget.endsAt = now + widget.remainingSeconds * 1000;
+      widget.running = true;
+    }
+    saveWidgets();
+  }
+
+  function resetTimerWidget(widget) {
+    widget.running = false;
+    widget.endsAt = null;
+    widget.remainingSeconds = widget.type === 'pomodoro'
+      ? (widget.phase === 'break' ? widget.breakMinutes : widget.workMinutes) * 60
+      : widget.durationSeconds || 300;
+    saveWidgets();
+    updateLiveWidgets();
+  }
+
+  function skipPomodoroPhase(widget) {
+    widget.phase = widget.phase === 'break' ? 'work' : 'break';
+    widget.remainingSeconds = (widget.phase === 'break' ? widget.breakMinutes : widget.workMinutes) * 60;
+    widget.running = false;
+    widget.endsAt = null;
+    saveWidgets();
+    updateLiveWidgets();
+  }
+
   function updateWidgetTile(el, widget) {
     const main = el.querySelector('.widget-main');
     const sub = el.querySelector('.widget-sub');
     const symbol = el.querySelector('.widget-weather-icon');
     if (!main || !sub) return;
     const now = new Date();
+    el.classList.remove('weather-error');
     if (widget.type === 'clock') {
+      symbol.textContent = '🕒';
       main.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       sub.textContent = now.toLocaleDateString([], { weekday: 'short' });
     } else if (widget.type === 'calendar') {
+      symbol.textContent = '📅';
       main.textContent = now.toLocaleDateString([], { day: 'numeric', month: 'short' });
       sub.textContent = now.toLocaleDateString([], { weekday: 'long', year: 'numeric' });
+    } else if (widget.type === 'timer') {
+      const remaining = widget.running && widget.endsAt ? Math.max(0, Math.ceil((widget.endsAt - Date.now()) / 1000)) : widget.remainingSeconds;
+      if (widget.running && remaining <= 0) {
+        widget.running = false; widget.endsAt = null; widget.remainingSeconds = 0; saveWidgets();
+      }
+      symbol.textContent = '⏱️';
+      main.textContent = formatWidgetTime(remaining);
+      sub.textContent = widget.running ? 'Идёт отсчёт' : remaining <= 0 ? 'Время вышло' : 'Нажми для старта';
+    } else if (widget.type === 'pomodoro') {
+      const remaining = widget.running && widget.endsAt ? Math.max(0, Math.ceil((widget.endsAt - Date.now()) / 1000)) : widget.remainingSeconds;
+      if (widget.running && remaining <= 0) {
+        widget.phase = widget.phase === 'break' ? 'work' : 'break';
+        widget.remainingSeconds = (widget.phase === 'break' ? widget.breakMinutes : widget.workMinutes) * 60;
+        widget.endsAt = Date.now() + widget.remainingSeconds * 1000;
+        saveWidgets();
+      }
+      const current = widget.running && widget.endsAt ? Math.max(0, Math.ceil((widget.endsAt - Date.now()) / 1000)) : widget.remainingSeconds;
+      symbol.textContent = widget.phase === 'break' ? '☕' : '🍅';
+      main.textContent = formatWidgetTime(current);
+      sub.textContent = (widget.phase === 'break' ? 'Перерыв' : 'Фокус') + (widget.running ? ' · идёт' : ' · пауза');
+    } else if (widget.type === 'countdown') {
+      symbol.textContent = '⌛';
+      const target = new Date(widget.targetDate);
+      if (!widget.targetDate || Number.isNaN(target.getTime())) {
+        main.textContent = '—'; sub.textContent = 'Задай дату в меню';
+      } else {
+        const diff = target.getTime() - now.getTime();
+        if (diff <= 0) {
+          main.textContent = 'Сегодня'; sub.textContent = widget.label || 'Событие наступило';
+        } else {
+          const days = Math.ceil(diff / 86400000);
+          main.textContent = days + (days === 1 ? ' день' : days < 5 ? ' дня' : ' дней');
+          sub.textContent = widget.label || target.toLocaleDateString([], { day: 'numeric', month: 'short' });
+        }
+      }
     } else if (!widget.location) {
       symbol.textContent = '🌍'; main.textContent = 'Выбери город'; sub.textContent = 'ПКМ → Изменить город';
       el.classList.add('weather-error');
@@ -768,27 +940,44 @@
     });
   }
 
+  async function reverseGeocodeWeather(latitude, longitude) {
+    try {
+      const response = await fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' +
+        encodeURIComponent(latitude) + '&longitude=' + encodeURIComponent(longitude) + '&localityLanguage=ru');
+      if (!response.ok) throw new Error('Reverse geocoding failed');
+      const place = await response.json();
+      return place.city || place.locality || place.localityInfo?.administrative?.[0]?.name ||
+        place.principalSubdivision || 'Рядом с вами';
+    } catch (error) {
+      console.warn('[Greeb] Reverse geocoding:', error);
+      return 'Рядом с вами';
+    }
+  }
+
   function locateWeatherWidget(widget) {
     if (!navigator.geolocation) {
-      const city = prompt('Введи город для погоды:', '');
+      const city = prompt('Не удалось определить местоположение. Введи город для погоды:', '');
       if (city && city.trim()) {
         widget.location = city.trim();
-        chrome.storage.local.set({ [WIDGETS_KEY]: widgets }, () => renderTiles());
+        saveWidgets();
+        renderTiles();
       }
       return;
     }
-    navigator.geolocation.getCurrentPosition(position => {
-      widget.location = 'Моё местоположение';
+    navigator.geolocation.getCurrentPosition(async position => {
       widget.latitude = position.coords.latitude;
       widget.longitude = position.coords.longitude;
-      chrome.storage.local.set({ [WIDGETS_KEY]: widgets }, () => renderTiles());
+      widget.location = await reverseGeocodeWeather(widget.latitude, widget.longitude);
+      saveWidgets();
+      renderTiles();
     }, () => {
       const city = prompt('Не удалось определить местоположение. Введи город для погоды:', '');
       if (city && city.trim()) {
         widget.location = city.trim();
-        chrome.storage.local.set({ [WIDGETS_KEY]: widgets }, () => renderTiles());
+        saveWidgets();
+        renderTiles();
       }
-    }, { timeout: 8000, maximumAge: 15 * 60 * 1000 });
+    }, { timeout: 10000, maximumAge: 15 * 60 * 1000 });
   }
 
   async function refreshWeatherTile(el, widget) {
@@ -806,7 +995,7 @@
         if (!geo.results || !geo.results.length) throw new Error('Город не найден');
         latitude = geo.results[0].latitude; longitude = geo.results[0].longitude;
         widget.latitude = latitude; widget.longitude = longitude;
-        chrome.storage.local.set({ [WIDGETS_KEY]: widgets });
+        saveWidgets();
       }
       const response = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + latitude + '&longitude=' + longitude + '&current=temperature_2m,apparent_temperature,weather_code&timezone=auto');
       const data = await response.json();
