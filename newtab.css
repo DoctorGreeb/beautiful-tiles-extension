@@ -1527,10 +1527,10 @@ html[data-theme] #themeFlyout .theme-btn:hover {
 .widget-choice{display:flex;min-height:120px;flex-direction:column;align-items:flex-start;gap:7px;padding:15px;border:1px solid var(--border);border-radius:14px;background:var(--bg);color:var(--text);text-align:left;cursor:pointer;transition:border-color .18s,transform .18s,background .18s}
 .widget-choice:hover{border-color:var(--accent);background:var(--tile-hover);transform:translateY(-2px)}
 .widget-choice-icon{font-size:1.6rem}.widget-choice strong{font-size:.92rem}.widget-choice small{color:var(--text-muted);font-size:.75rem;line-height:1.35}
-.widget-tile .tile-icon{display:flex;flex-direction:column;justify-content:center;gap:5px;padding:9px;background:linear-gradient(145deg,#202b3b,#111827);border-color:rgba(148,163,184,.24);color:#f8fafc}
+.widget-tile .tile-icon{display:flex;flex-direction:column;justify-content:center;gap:5px;padding:9px;background:var(--tile-bg);border-color:var(--border);color:var(--text)}
 .widget-tile .tile-title{color:var(--text-muted)}
 .widget-main{font-size:1.65rem;font-weight:700;line-height:1.05;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
-.widget-sub{font-size:.68rem;color:#cbd5e1;text-align:center;line-height:1.25;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.widget-sub{font-size:.68rem;color:var(--text-muted);text-align:center;line-height:1.25;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .widget-weather-icon{font-size:1.35rem;line-height:1}.widget-tile.loading .widget-main{font-size:.9rem;letter-spacing:0}
 .widget-tile.weather-error .widget-sub{white-space:normal}
 @media(max-width:480px){.widget-picker-grid{grid-template-columns:1fr}.widget-choice{min-height:90px}}
@@ -1566,17 +1566,18 @@ body.tiles-reordering .tile:not(.is-dragging){transition:transform .22s cubic-be
   max-width: calc(100% - 8px);
   padding: 4px 9px;
   border-radius: 7px;
-  background: rgba(0, 0, 0, .62);
-  color: #fff !important;
-  -webkit-text-fill-color: #fff;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, .95), 0 2px 8px rgba(0, 0, 0, .85);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, .22);
+  /* Контрастная подпись автоматически подстраивается под выбранную тему. */
+  background: color-mix(in srgb, var(--bg-secondary) 88%, transparent);
+  color: var(--text) !important;
+  -webkit-text-fill-color: var(--text);
+  text-shadow: 0 1px 3px color-mix(in srgb, var(--bg) 65%, transparent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .16);
   backdrop-filter: blur(5px);
   -webkit-backdrop-filter: blur(5px);
 }
 .tile:hover .tile-title {
-  color: #fff !important;
-  -webkit-text-fill-color: #fff;
+  color: var(--accent) !important;
+  -webkit-text-fill-color: var(--accent);
 }
 
 
@@ -1624,15 +1625,33 @@ body.tiles-reordering .tile:not(.is-dragging){transition:transform .22s cubic-be
   .tiles-container .tile:not(.is-dragging) { transition: none; }
 }
 
-/* v1.9.30: theme-aware canvas backdrop and a wider, single-row effect header. */
+/* v1.9.31: full-size effect controls and theme-aware light surfaces. */
 html,
 body {
   background: var(--bg) !important;
+  background-color: var(--bg) !important;
 }
 
+/* Keep the browser's native controls consistent with the active palette. */
+html[data-theme="light"],
+html[data-theme="ice"] {
+  color-scheme: light;
+}
+html[data-theme="dark"],
+html[data-theme="midnight"],
+html[data-theme="aurora"],
+html[data-theme="warm"],
+html[data-theme="contrast"],
+html[data-theme="neon"],
+html[data-theme="blood"],
+html[data-theme="shift"] {
+  color-scheme: dark;
+}
+
+/* The menu grows; button dimensions and label sizes stay at their original size. */
 #vizFlyout {
-  width: 310px;
-  min-width: 310px;
+  width: 440px;
+  min-width: 440px;
   max-width: calc(100vw - 24px);
 }
 
@@ -1649,30 +1668,30 @@ body {
 .effect-heading .flyout-title {
   flex: 0 0 auto;
   white-space: nowrap;
-  padding: 6px 6px 4px;
+  padding: 6px 10px 4px;
 }
 
 .effect-toggles {
   display: flex;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: flex-start;
   flex-wrap: nowrap;
   gap: 5px;
-  min-width: 0;
+  min-width: max-content;
   padding-left: 0;
 }
 
 .auto-effects-toggle {
-  flex: 0 1 auto;
-  min-width: 0;
-  padding: 5px 8px;
+  flex: 0 0 auto;
+  min-width: max-content;
+  padding: 5px 9px;
   border-color: var(--border);
   background: color-mix(in srgb, var(--bg-secondary) 82%, transparent);
   color: var(--text-muted) !important;
   -webkit-text-fill-color: var(--text-muted) !important;
   white-space: nowrap;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .auto-effects-toggle:hover {
@@ -1689,12 +1708,17 @@ body {
   box-shadow: 0 1px 5px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
-@media (max-width: 360px) {
+/* On narrow screens the heading wraps instead of squeezing its controls. */
+@media (max-width: 440px) {
   #vizFlyout {
     width: calc(100vw - 24px);
     min-width: 0;
   }
-  .effect-heading { gap: 4px; }
-  .effect-heading .flyout-title { font-size: 0.65rem; letter-spacing: 0.035em; }
-  .auto-effects-toggle { padding: 5px 6px; font-size: 8px; }
+  .effect-heading {
+    flex-wrap: wrap;
+    gap: 2px 8px;
+  }
+  .effect-toggles {
+    flex-basis: 100%;
+  }
 }
