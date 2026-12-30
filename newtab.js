@@ -2356,7 +2356,6 @@
   const AUTO_EFFECT_FADE = 2800;
   let autoEffectsEnabled = localStorage.getItem(AUTO_EFFECT_KEY) === 'true';
   let autoEffectTimer = null;
-  let autoEffectIndex = 0;
   let effectTransitionCanvas = null;
   let effectTransitionStarted = 0;
   let effectTransitionActive = false;
@@ -2414,17 +2413,19 @@
     if (autoEffectTimer) clearInterval(autoEffectTimer);
     autoEffectTimer = null;
     if (enabled) {
-      const playlist = buildAutoEffectPlaylist();
-      const current = playlist.findIndex(item =>
-        item.effect === effectMode &&
-        (item.effect !== 'fractals' || (item.fractal === fractalMode && item.dimension === fractalDimension))
-      );
-      autoEffectIndex = current >= 0 ? current : 0;
       autoEffectTimer = setInterval(() => {
         const items = buildAutoEffectPlaylist();
         if (!items.length) return;
-        autoEffectIndex = (autoEffectIndex + 1) % items.length;
-        const next = items[autoEffectIndex];
+
+        // Каждый раз выбираем случайный эффект из всего списка.
+        // Текущую комбинацию исключаем, чтобы переход не мог выбрать её же.
+        const alternatives = items.filter(item =>
+          item.effect !== effectMode ||
+          (item.effect === 'fractals' &&
+            (item.fractal !== fractalMode || item.dimension !== fractalDimension))
+        );
+        if (!alternatives.length) return;
+        const next = alternatives[Math.floor(Math.random() * alternatives.length)];
         captureEffectTransition();
         effectMode = next.effect;
         localStorage.setItem('gmt_effect', effectMode);
